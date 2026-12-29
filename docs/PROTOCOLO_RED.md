@@ -20,7 +20,29 @@ Fases: primero red local con ENet para desarrollar, después relay en línea con
 }
 ```
 
-Tipos del MVP: MOVE, ATTACK_MOVE, ATTACK_TARGET, GATHER, BUILD, TRAIN, RESEARCH_AGE, CHOOSE_MINOR_GOD, CAST_POWER, SET_RALLY, STOP, SURRENDER. Las coordenadas van en centímetros enteros.
+Las coordenadas van en centímetros enteros. Las unidades van ordenadas por id ascendente y sin duplicados. La validación y el orden de aplicación están en `docs/ESPECIFICACION_SIM.md`: un comando inválido se ignora completo, igual en todos los clientes.
+
+Tipos del MVP, con código numérico estable para el replay:
+
+| Código | Tipo | Campos además de tick, player y seq |
+| --- | --- | --- |
+| 1 | MOVE | units, x, y |
+| 2 | ATTACK_MOVE | units, x, y |
+| 3 | ATTACK_TARGET | units, target |
+| 4 | GATHER | units, target (nodo o andén) |
+| 5 | BUILD | units, building (código de tipo), x, y |
+| 6 | TRAIN | building (id de entidad), unit (código de tipo) |
+| 7 | RESEARCH_AGE | god (1 Apu, 2 Chaska) |
+| 8 | CAST_POWER | power (código), x, y si el poder es de punto |
+| 9 | SET_RALLY | building, x, y |
+| 10 | STOP | units |
+| 11 | SURRENDER | sin campos |
+| 12 | CANCEL_QUEUE | building, index de la cola |
+| 13 | CANCEL_AGE | sin campos |
+| 14 | REPAIR | units, target |
+| 15 | OFFER | units, target (huaca propia) |
+
+`CHOOSE_MINOR_GOD` no existe como comando separado: la elección viaja en `RESEARCH_AGE`, porque se hace al iniciar el avance.
 
 ## Flujo de un tick
 
@@ -32,7 +54,7 @@ Tipos del MVP: MOVE, ATTACK_MOVE, ATTACK_TARGET, GATHER, BUILD, TRAIN, RESEARCH_
 
 ## Lobby y versiones
 
-Al crear la sala se acuerdan semilla, mapa, panteones y dioses mayores. Cada cliente envía versión del juego y hash de datos: si alguno difiere, no se puede partir. Código de sala de 6 caracteres para invitar sin cuentas en el MVP.
+Al crear la sala se acuerdan semilla, mapa, panteones y dioses mayores. Cada cliente envía versión del juego, versión de simulación y hash de datos: si alguno difiere, no se puede partir. Código de sala de 6 caracteres para invitar sin cuentas en el MVP.
 
 ## Desconexión
 

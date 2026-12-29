@@ -1,6 +1,7 @@
 {
   "edificios": [
     {
+      "codigo": 101,
       "id": "centro_ayllu",
       "nombre": "Centro del Ayllu",
       "edad": 1,
@@ -15,9 +16,15 @@
       "huella_celdas": [
         4,
         4
-      ]
+      ],
+      "vision_cm": 2400,
+      "armadura_pct": 20,
+      "tiempo_construccion_ticks": 0,
+      "construible": false,
+      "investiga_avance_edad": true
     },
     {
+      "codigo": 102,
       "id": "wasi",
       "nombre": "Wasi",
       "edad": 1,
@@ -29,9 +36,14 @@
       "huella_celdas": [
         2,
         2
-      ]
+      ],
+      "vision_cm": 1200,
+      "armadura_pct": 10,
+      "tiempo_construccion_ticks": 300,
+      "construible": true
     },
     {
+      "codigo": 103,
       "id": "colca",
       "nombre": "Colca",
       "edad": 1,
@@ -43,9 +55,14 @@
       "huella_celdas": [
         2,
         2
-      ]
+      ],
+      "vision_cm": 1400,
+      "armadura_pct": 10,
+      "tiempo_construccion_ticks": 300,
+      "construible": true
     },
     {
+      "codigo": 104,
       "id": "anden",
       "nombre": "Andén",
       "edad": 1,
@@ -56,12 +73,19 @@
       "huella_celdas": [
         3,
         3
-      ]
+      ],
+      "vision_cm": 1000,
+      "armadura_pct": 0,
+      "tiempo_construccion_ticks": 375,
+      "construible": true,
+      "aldeanos_max": 1,
+      "tasa_comida_milli_s": 650
     },
     {
+      "codigo": 105,
       "id": "cuartel",
       "nombre": "Cuartel",
-      "edad": 1,
+      "edad": 2,
       "costo": {
         "madera": 150
       },
@@ -75,9 +99,14 @@
       "huella_celdas": [
         3,
         3
-      ]
+      ],
+      "vision_cm": 1600,
+      "armadura_pct": 15,
+      "tiempo_construccion_ticks": 600,
+      "construible": true
     },
     {
+      "codigo": 106,
       "id": "huaca",
       "nombre": "Huaca",
       "edad": 1,
@@ -91,12 +120,18 @@
         "amaru"
       ],
       "ofrendas": true,
+      "ofrendantes_max": 4,
       "huella_celdas": [
         3,
         3
-      ]
+      ],
+      "vision_cm": 1800,
+      "armadura_pct": 15,
+      "tiempo_construccion_ticks": 675,
+      "construible": true
     },
     {
+      "codigo": 107,
       "id": "atalaya",
       "nombre": "Atalaya",
       "edad": 2,
@@ -107,10 +142,17 @@
       "vida": 600,
       "dano": 8,
       "alcance_cm": 1600,
+      "alcance_minimo_cm": 300,
+      "cooldown_ticks": 23,
+      "velocidad_proyectil_cm_s": 3000,
       "huella_celdas": [
         2,
         2
-      ]
+      ],
+      "vision_cm": 2600,
+      "armadura_pct": 20,
+      "tiempo_construccion_ticks": 450,
+      "construible": true
     }
   ]
 }

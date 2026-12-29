@@ -1,0 +1,251 @@
+{
+  "id": "valle_andino",
+  "nombre": "Valle Andino",
+  "version": 1,
+  "ancho_m": 192,
+  "alto_m": 192,
+  "celda_m": 1,
+  "origen": "esquina suroeste, x hacia el este, y hacia el norte",
+  "simetria": "rotacional de 180 grados",
+  "bases": [
+    {
+      "jugador": 0,
+      "centro_ayllu_m": [
+        36,
+        36
+      ],
+      "aldeanos_m": [
+        [
+          41,
+          34
+        ],
+        [
+          41,
+          38
+        ],
+        [
+          34,
+          41
+        ]
+      ],
+      "chasqui_m": [
+        43,
+        43
+      ]
+    },
+    {
+      "jugador": 1,
+      "centro_ayllu_m": [
+        156,
+        156
+      ],
+      "aldeanos_m": [
+        [
+          151,
+          158
+        ],
+        [
+          151,
+          154
+        ],
+        [
+          158,
+          151
+        ]
+      ],
+      "chasqui_m": [
+        149,
+        149
+      ]
+    }
+  ],
+  "huaca_neutral": {
+    "centro_m": [
+      96,
+      96
+    ],
+    "huella_celdas": [
+      3,
+      3
+    ],
+    "radio_captura_cm": 1200
+  },
+  "rio": {
+    "linea": "x + y = 192",
+    "ancho_m": 8,
+    "bloquea_movimiento": true,
+    "excepciones": [
+      {
+        "tipo": "isla_central",
+        "centro_m": [
+          96,
+          96
+        ],
+        "radio_m": 14
+      },
+      {
+        "tipo": "puente",
+        "centro_m": [
+          64,
+          128
+        ],
+        "radio_m": 9
+      },
+      {
+        "tipo": "puente",
+        "centro_m": [
+          128,
+          64
+        ],
+        "radio_m": 9
+      }
+    ]
+  },
+  "altura_afecta_gameplay": false,
+  "clusters_recursos": [
+    {
+      "tipo": "papas",
+      "centro_m": [
+        48,
+        30
+      ],
+      "nodos": 6,
+      "radio_m": 5
+    },
+    {
+      "tipo": "papas",
+      "centro_m": [
+        144,
+        162
+      ],
+      "nodos": 6,
+      "radio_m": 5
+    },
+    {
+      "tipo": "papas",
+      "centro_m": [
+        30,
+        50
+      ],
+      "nodos": 4,
+      "radio_m": 4
+    },
+    {
+      "tipo": "papas",
+      "centro_m": [
+        162,
+        142
+      ],
+      "nodos": 4,
+      "radio_m": 4
+    },
+    {
+      "tipo": "arbol",
+      "centro_m": [
+        22,
+        58
+      ],
+      "nodos": 18,
+      "radio_m": 8
+    },
+    {
+      "tipo": "arbol",
+      "centro_m": [
+        170,
+        134
+      ],
+      "nodos": 18,
+      "radio_m": 8
+    },
+    {
+      "tipo": "veta_oro",
+      "centro_m": [
+        54,
+        46
+      ],
+      "nodos": 4,
+      "radio_m": 4
+    },
+    {
+      "tipo": "veta_oro",
+      "centro_m": [
+        138,
+        146
+      ],
+      "nodos": 4,
+      "radio_m": 4
+    },
+    {
+      "tipo": "papas",
+      "centro_m": [
+        50,
+        118
+      ],
+      "nodos": 6,
+      "radio_m": 5
+    },
+    {
+      "tipo": "papas",
+      "centro_m": [
+        142,
+        74
+      ],
+      "nodos": 6,
+      "radio_m": 5
+    },
+    {
+      "tipo": "arbol",
+      "centro_m": [
+        28,
+        132
+      ],
+      "nodos": 24,
+      "radio_m": 10
+    },
+    {
+      "tipo": "arbol",
+      "centro_m": [
+        164,
+        60
+      ],
+      "nodos": 24,
+      "radio_m": 10
+    },
+    {
+      "tipo": "veta_oro",
+      "centro_m": [
+        44,
+        116
+      ],
+      "nodos": 5,
+      "radio_m": 5
+    },
+    {
+      "tipo": "veta_oro",
+      "centro_m": [
+        148,
+        76
+      ],
+      "nodos": 5,
+      "radio_m": 5
+    },
+    {
+      "tipo": "veta_oro",
+      "centro_m": [
+        88,
+        104
+      ],
+      "nodos": 3,
+      "radio_m": 4
+    },
+    {
+      "tipo": "veta_oro",
+      "centro_m": [
+        104,
+        88
+      ],
+      "nodos": 3,
+      "radio_m": 4
+    }
+  ]
+}

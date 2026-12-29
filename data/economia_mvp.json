@@ -1,0 +1,126 @@
+{
+  "inicio": {
+    "comida": 250,
+    "madera": 250,
+    "oro": 100,
+    "favor": 0,
+    "aldeanos": 3,
+    "chasquis": 1,
+    "poblacion_inicial": 15,
+    "poblacion_maxima": 100
+  },
+  "favor_maximo": 100,
+  "ayni": {
+    "minimo": 0,
+    "maximo": 100,
+    "niveles": [
+      {
+        "id": "dormida",
+        "desde": 0,
+        "hasta": 24
+      },
+      {
+        "id": "atenta",
+        "desde": 25,
+        "hasta": 59,
+        "anden_pct": 10
+      },
+      {
+        "id": "generosa",
+        "desde": 60,
+        "hasta": 100,
+        "anden_pct": 20,
+        "descuento_poderes_pct": 20
+      }
+    ]
+  },
+  "recoleccion": {
+    "capacidad_carga_milli": 10000,
+    "tasas_milli_s": {
+      "comida": 900,
+      "madera": 800,
+      "oro": 700,
+      "anden": 650
+    },
+    "busqueda_nodo_radio_cm": 1500
+  },
+  "nodos": {
+    "papas": {
+      "codigo": 301,
+      "cantidad": 125,
+      "aldeanos_max": 1
+    },
+    "arbol": {
+      "codigo": 302,
+      "cantidad": 100,
+      "aldeanos_max": 1
+    },
+    "veta_oro": {
+      "codigo": 303,
+      "cantidad": 200,
+      "aldeanos_max": 3
+    }
+  },
+  "ofrenda": {
+    "ciclo_ticks": 150,
+    "costo_comida_por_aldeano": 10,
+    "ofrendantes_max_por_huaca": 4,
+    "favor_por_aldeano": [
+      2,
+      2,
+      1,
+      1
+    ],
+    "ayni_por_ciclo": 2,
+    "ayni_maximo_cada_ticks": 150
+  },
+  "huaca_neutral": {
+    "radio_captura_cm": 1200,
+    "progreso_maximo": 100,
+    "progreso_por_segundo_por_unidad": 1,
+    "unidades_que_cuentan_max": 3,
+    "favor_cada_ticks": 75,
+    "favor_por_ciclo": 1,
+    "ayni_cada_ticks": 150,
+    "ayni_por_ciclo": 1,
+    "indestructible": true
+  },
+  "avance_edad_clasica": {
+    "costo": {
+      "comida": 400
+    },
+    "tiempo_ticks": 900,
+    "requiere_edificio": "huaca",
+    "se_investiga_en": "centro_ayllu",
+    "bloquea_entrenamiento_del_centro": true,
+    "eleccion_dios_menor_al_iniciar": true,
+    "reembolso_al_cancelar_pct": 50
+  },
+  "construccion": {
+    "velocidad_pct_por_aldeano": [
+      100,
+      150,
+      200,
+      250
+    ],
+    "reparacion_vida_por_segundo_por_aldeano": 5,
+    "reparacion_madera_cada_vida": 10
+  },
+  "produccion": {
+    "cola_maxima_por_edificio": 5,
+    "poblacion_se_reserva_al_encolar": true,
+    "reembolso_cancelar_no_iniciado_pct": 100,
+    "reembolso_cancelar_en_curso_pct": 50
+  },
+  "pasivas_dios_menor": {
+    "apu": {
+      "vida_edificios_pct": 15
+    },
+    "chaska": {
+      "velocidad_pct": {
+        "chasqui": 10,
+        "boleador": 10
+      }
+    }
+  }
+}

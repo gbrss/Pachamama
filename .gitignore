@@ -1,0 +1,22 @@
+# Godot
+game/.godot/
+game/.import/
+*.import
+
+# Exportaciones
+build/
+exports/
+*.apk
+*.aab
+*.exe
+*.x86_64
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Python
+__pycache__/

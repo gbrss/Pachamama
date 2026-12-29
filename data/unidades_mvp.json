@@ -1,6 +1,7 @@
 {
   "unidades": [
     {
+      "codigo": 1,
       "id": "aldeano",
       "nombre": "Aldeano",
       "edad": 1,
@@ -12,9 +13,16 @@
       "alcance_cm": 120,
       "velocidad_cm_s": 380,
       "poblacion": 1,
-      "cooldown_ticks": 15
+      "cooldown_ticks": 15,
+      "tiempo_entrenamiento_ticks": 180,
+      "vision_cm": 1200,
+      "radio_cm": 35,
+      "clase": "aldeano",
+      "armadura_pct": 0,
+      "maximo": 35
     },
     {
+      "codigo": 2,
       "id": "chasqui",
       "nombre": "Chasqui",
       "edad": 1,
@@ -27,12 +35,18 @@
       "velocidad_cm_s": 650,
       "poblacion": 1,
       "cooldown_ticks": 15,
-      "vision_cm": 1800
+      "tiempo_entrenamiento_ticks": 150,
+      "vision_cm": 1800,
+      "radio_cm": 35,
+      "clase": "explorador",
+      "armadura_pct": 0,
+      "maximo": 3
     },
     {
+      "codigo": 3,
       "id": "lancero",
       "nombre": "Lancero",
-      "edad": 1,
+      "edad": 2,
       "costo": {
         "comida": 60,
         "oro": 20
@@ -43,14 +57,21 @@
       "velocidad_cm_s": 420,
       "poblacion": 1,
       "cooldown_ticks": 15,
-      "bonus": {
-        "boleador": 200
+      "tiempo_entrenamiento_ticks": 180,
+      "vision_cm": 1400,
+      "radio_cm": 35,
+      "clase": "infanteria",
+      "armadura_pct": 10,
+      "bonus_pct": {
+        "boleador": 200,
+        "mitica": 150
       }
     },
     {
+      "codigo": 4,
       "id": "hondero",
       "nombre": "Hondero",
-      "edad": 1,
+      "edad": 2,
       "costo": {
         "comida": 50,
         "madera": 40
@@ -61,15 +82,22 @@
       "velocidad_cm_s": 400,
       "poblacion": 1,
       "cooldown_ticks": 18,
-      "bonus": {
+      "tiempo_entrenamiento_ticks": 180,
+      "vision_cm": 1600,
+      "radio_cm": 35,
+      "clase": "distancia",
+      "armadura_pct": 0,
+      "bonus_pct": {
         "lancero": 150,
         "champi": 150
-      }
+      },
+      "velocidad_proyectil_cm_s": 2500
     },
     {
+      "codigo": 5,
       "id": "boleador",
       "nombre": "Boleador",
-      "edad": 1,
+      "edad": 2,
       "costo": {
         "comida": 70,
         "oro": 30
@@ -80,13 +108,20 @@
       "velocidad_cm_s": 560,
       "poblacion": 1,
       "cooldown_ticks": 18,
-      "bonus": {
+      "tiempo_entrenamiento_ticks": 210,
+      "vision_cm": 1600,
+      "radio_cm": 35,
+      "clase": "distancia",
+      "armadura_pct": 5,
+      "bonus_pct": {
         "hondero": 200
       },
+      "velocidad_proyectil_cm_s": 2200,
       "ralentiza_pct": 30,
       "ralentiza_ticks": 30
     },
     {
+      "codigo": 6,
       "id": "champi",
       "nombre": "Champi",
       "edad": 2,
@@ -100,11 +135,17 @@
       "velocidad_cm_s": 360,
       "poblacion": 2,
       "cooldown_ticks": 18,
-      "bonus": {
+      "tiempo_entrenamiento_ticks": 270,
+      "vision_cm": 1300,
+      "radio_cm": 40,
+      "clase": "infanteria_pesada",
+      "armadura_pct": 20,
+      "bonus_pct": {
         "edificio": 200
       }
     },
     {
+      "codigo": 7,
       "id": "paqo",
       "nombre": "Paqo",
       "edad": 2,
@@ -119,12 +160,30 @@
       "velocidad_cm_s": 440,
       "poblacion": 2,
       "cooldown_ticks": 15,
-      "bonus": {
+      "tiempo_entrenamiento_ticks": 450,
+      "vision_cm": 1600,
+      "radio_cm": 40,
+      "clase": "heroe",
+      "armadura_pct": 15,
+      "bonus_pct": {
         "mitica": 300
       },
-      "unico": true
+      "unico": true,
+      "cura": {
+        "radio_cm": 1000,
+        "vida_por_ciclo": 3,
+        "ciclo_ticks": 15,
+        "se_cura_a_si_mismo": false,
+        "cura_edificios": false
+      },
+      "costo_extra_por_muerte": {
+        "comida": 50,
+        "oro": 25,
+        "favor": 5
+      }
     },
     {
+      "codigo": 8,
       "id": "amaru",
       "nombre": "Amaru",
       "edad": 2,
@@ -138,8 +197,14 @@
       "velocidad_cm_s": 380,
       "poblacion": 3,
       "cooldown_ticks": 24,
+      "tiempo_entrenamiento_ticks": 600,
+      "vision_cm": 1800,
+      "radio_cm": 60,
       "clase": "mitica",
-      "area_cm": 250
+      "armadura_pct": 10,
+      "velocidad_proyectil_cm_s": 1800,
+      "area_cm": 250,
+      "vuela_en_simulacion": false
     }
   ]
 }

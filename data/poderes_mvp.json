@@ -1,0 +1,50 @@
+{
+  "poderes": [
+    {
+      "codigo": 201,
+      "id": "luz_del_amanecer",
+      "nombre": "Luz del Amanecer",
+      "dios": "inti",
+      "edad": 1,
+      "costo_favor": 15,
+      "cooldown_ticks": 2700,
+      "primer_uso_gratis": true,
+      "ofensivo": false,
+      "objetivo": "global",
+      "revela_mapa_ticks": 75,
+      "cura_unidades_aliadas": 30
+    },
+    {
+      "codigo": 202,
+      "id": "temblor_del_apu",
+      "nombre": "Temblor del Apu",
+      "dios": "apu",
+      "edad": 2,
+      "costo_favor": 20,
+      "cooldown_ticks": 3600,
+      "primer_uso_gratis": true,
+      "ofensivo": true,
+      "objetivo": "punto",
+      "radio_cm": 600,
+      "ralentiza_pct": 40,
+      "ralentiza_ticks": 60,
+      "dano_edificios": 100,
+      "dano_unidades": 0
+    },
+    {
+      "codigo": 203,
+      "id": "camino_de_estrellas",
+      "nombre": "Camino de Estrellas",
+      "dios": "chaska",
+      "edad": 2,
+      "costo_favor": 15,
+      "cooldown_ticks": 2700,
+      "primer_uso_gratis": true,
+      "ofensivo": false,
+      "objetivo": "global",
+      "velocidad_pct": 25,
+      "vision_extra_cm": 400,
+      "duracion_ticks": 180
+    }
+  ]
+}
