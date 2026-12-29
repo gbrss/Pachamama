@@ -1,0 +1,116 @@
+{
+  "edificios": [
+    {
+      "id": "centro_ayllu",
+      "nombre": "Centro del Ayllu",
+      "edad": 1,
+      "costo": {},
+      "vida": 1800,
+      "poblacion_aporta": 15,
+      "entrena": [
+        "aldeano",
+        "chasqui"
+      ],
+      "deposito": true,
+      "huella_celdas": [
+        4,
+        4
+      ]
+    },
+    {
+      "id": "wasi",
+      "nombre": "Wasi",
+      "edad": 1,
+      "costo": {
+        "madera": 50
+      },
+      "vida": 350,
+      "poblacion_aporta": 10,
+      "huella_celdas": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "colca",
+      "nombre": "Colca",
+      "edad": 1,
+      "costo": {
+        "madera": 75
+      },
+      "vida": 500,
+      "deposito": true,
+      "huella_celdas": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "anden",
+      "nombre": "Andén",
+      "edad": 1,
+      "costo": {
+        "madera": 60
+      },
+      "vida": 250,
+      "huella_celdas": [
+        3,
+        3
+      ]
+    },
+    {
+      "id": "cuartel",
+      "nombre": "Cuartel",
+      "edad": 1,
+      "costo": {
+        "madera": 150
+      },
+      "vida": 900,
+      "entrena": [
+        "lancero",
+        "hondero",
+        "boleador",
+        "champi"
+      ],
+      "huella_celdas": [
+        3,
+        3
+      ]
+    },
+    {
+      "id": "huaca",
+      "nombre": "Huaca",
+      "edad": 1,
+      "costo": {
+        "madera": 200,
+        "oro": 50
+      },
+      "vida": 800,
+      "entrena": [
+        "paqo",
+        "amaru"
+      ],
+      "ofrendas": true,
+      "huella_celdas": [
+        3,
+        3
+      ]
+    },
+    {
+      "id": "atalaya",
+      "nombre": "Atalaya",
+      "edad": 2,
+      "costo": {
+        "madera": 100,
+        "oro": 50
+      },
+      "vida": 600,
+      "dano": 8,
+      "alcance_cm": 1600,
+      "huella_celdas": [
+        2,
+        2
+      ]
+    }
+  ]
+}

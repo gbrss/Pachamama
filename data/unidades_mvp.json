@@ -1,0 +1,145 @@
+{
+  "unidades": [
+    {
+      "id": "aldeano",
+      "nombre": "Aldeano",
+      "edad": 1,
+      "costo": {
+        "comida": 50
+      },
+      "vida": 65,
+      "dano": 5,
+      "alcance_cm": 120,
+      "velocidad_cm_s": 380,
+      "poblacion": 1,
+      "cooldown_ticks": 15
+    },
+    {
+      "id": "chasqui",
+      "nombre": "Chasqui",
+      "edad": 1,
+      "costo": {
+        "comida": 60
+      },
+      "vida": 70,
+      "dano": 4,
+      "alcance_cm": 120,
+      "velocidad_cm_s": 650,
+      "poblacion": 1,
+      "cooldown_ticks": 15,
+      "vision_cm": 1800
+    },
+    {
+      "id": "lancero",
+      "nombre": "Lancero",
+      "edad": 1,
+      "costo": {
+        "comida": 60,
+        "oro": 20
+      },
+      "vida": 110,
+      "dano": 9,
+      "alcance_cm": 140,
+      "velocidad_cm_s": 420,
+      "poblacion": 1,
+      "cooldown_ticks": 15,
+      "bonus": {
+        "boleador": 200
+      }
+    },
+    {
+      "id": "hondero",
+      "nombre": "Hondero",
+      "edad": 1,
+      "costo": {
+        "comida": 50,
+        "madera": 40
+      },
+      "vida": 75,
+      "dano": 7,
+      "alcance_cm": 1400,
+      "velocidad_cm_s": 400,
+      "poblacion": 1,
+      "cooldown_ticks": 18,
+      "bonus": {
+        "lancero": 150,
+        "champi": 150
+      }
+    },
+    {
+      "id": "boleador",
+      "nombre": "Boleador",
+      "edad": 1,
+      "costo": {
+        "comida": 70,
+        "oro": 30
+      },
+      "vida": 85,
+      "dano": 6,
+      "alcance_cm": 800,
+      "velocidad_cm_s": 560,
+      "poblacion": 1,
+      "cooldown_ticks": 18,
+      "bonus": {
+        "hondero": 200
+      },
+      "ralentiza_pct": 30,
+      "ralentiza_ticks": 30
+    },
+    {
+      "id": "champi",
+      "nombre": "Champi",
+      "edad": 2,
+      "costo": {
+        "comida": 80,
+        "oro": 40
+      },
+      "vida": 160,
+      "dano": 12,
+      "alcance_cm": 120,
+      "velocidad_cm_s": 360,
+      "poblacion": 2,
+      "cooldown_ticks": 18,
+      "bonus": {
+        "edificio": 200
+      }
+    },
+    {
+      "id": "paqo",
+      "nombre": "Paqo",
+      "edad": 2,
+      "costo": {
+        "comida": 150,
+        "oro": 50,
+        "favor": 10
+      },
+      "vida": 220,
+      "dano": 10,
+      "alcance_cm": 140,
+      "velocidad_cm_s": 440,
+      "poblacion": 2,
+      "cooldown_ticks": 15,
+      "bonus": {
+        "mitica": 300
+      },
+      "unico": true
+    },
+    {
+      "id": "amaru",
+      "nombre": "Amaru",
+      "edad": 2,
+      "costo": {
+        "comida": 200,
+        "favor": 20
+      },
+      "vida": 420,
+      "dano": 18,
+      "alcance_cm": 1000,
+      "velocidad_cm_s": 380,
+      "poblacion": 3,
+      "cooldown_ticks": 24,
+      "clase": "mitica",
+      "area_cm": 250
+    }
+  ]
+}
