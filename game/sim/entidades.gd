@@ -31,6 +31,10 @@ var resto_recoleccion: PackedInt64Array = PackedInt64Array()
 ## (unidades, y edificios como el Centro del Ayllu que no se construyen).
 var progreso_construccion_milli: PackedInt64Array = PackedInt64Array()
 var tiempo_construccion_milli: PackedInt64Array = PackedInt64Array()
+## Ralentizacion activa (tarea 11 del M1): solo cuenta la mas fuerte, no se
+## acumula, se refresca la duracion. temporizador_efecto en 0 = sin efecto.
+var ralentizacion_pct: PackedInt64Array = PackedInt64Array()
+var temporizador_efecto: PackedInt64Array = PackedInt64Array()
 
 const SIN_OBJETIVO: int = -1
 const ESTADO_INACTIVA: int = 0
@@ -80,6 +84,8 @@ func _agregar_comun(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, vida
 	radio_cm.append(radio_cm_)
 	resto_recoleccion.append(0)
 	progreso_construccion_milli.append(0)
+	ralentizacion_pct.append(0)
+	temporizador_efecto.append(0)
 	return id_nuevo
 
 func construccion_terminada(i: int) -> bool:
@@ -137,6 +143,8 @@ func matar(id_buscado: int) -> bool:
 	resto_recoleccion.remove_at(i)
 	progreso_construccion_milli.remove_at(i)
 	tiempo_construccion_milli.remove_at(i)
+	ralentizacion_pct.remove_at(i)
+	temporizador_efecto.remove_at(i)
 	return true
 
 func fijar_destino(id_buscado: int, destino_x_: int, destino_y_: int) -> bool:
