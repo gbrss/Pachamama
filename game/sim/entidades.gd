@@ -24,6 +24,13 @@ var cooldown: PackedInt64Array = PackedInt64Array()
 var tipo_carga: PackedInt64Array = PackedInt64Array()
 var carga_milesimas: PackedInt64Array = PackedInt64Array()
 var radio_cm: PackedInt64Array = PackedInt64Array()
+var vida_maxima: PackedInt64Array = PackedInt64Array()
+var resto_recoleccion: PackedInt64Array = PackedInt64Array()
+## Progreso de construccion en milesimas de tick, y la meta para terminar.
+## tiempo_construccion_milli == 0 significa "ya construida, no aplica"
+## (unidades, y edificios como el Centro del Ayllu que no se construyen).
+var progreso_construccion_milli: PackedInt64Array = PackedInt64Array()
+var tiempo_construccion_milli: PackedInt64Array = PackedInt64Array()
 
 const SIN_OBJETIVO: int = -1
 const ESTADO_INACTIVA: int = 0
@@ -38,7 +45,20 @@ func proximo_id() -> int:
 
 ## Crea una entidad nueva al final de los arreglos y retorna su id, que
 ## nunca se reutiliza. El destino inicial es su propia posicion (quieta).
+## Ya cuenta como construida (tiempo_construccion_milli = 0).
 func crear(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, velocidad_cm_s_: int, radio_cm_: int) -> int:
+	var id_nuevo: int = _agregar_comun(tipo_, dueño_, x_, y_, vida_, vida_, velocidad_cm_s_, radio_cm_)
+	tiempo_construccion_milli.append(0)
+	return id_nuevo
+
+## Crea un edificio: no se mueve, y si tiempo_construccion_ticks_ > 0 queda
+## en construccion (progreso en 0) hasta que SistemaConstruccion lo termine.
+func crear_edificio(tipo_: int, dueño_: int, x_: int, y_: int, vida_maxima_: int, tiempo_construccion_ticks_: int) -> int:
+	var id_nuevo: int = _agregar_comun(tipo_, dueño_, x_, y_, vida_maxima_, vida_maxima_, 0, 0)
+	tiempo_construccion_milli.append(tiempo_construccion_ticks_ * 1000)
+	return id_nuevo
+
+func _agregar_comun(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, vida_maxima_: int, velocidad_cm_s_: int, radio_cm_: int) -> int:
 	var id_nuevo: int = _proximo_id
 	_proximo_id += 1
 	id.append(id_nuevo)
@@ -51,13 +71,19 @@ func crear(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, velocidad_cm_
 	velocidad_cm_s.append(velocidad_cm_s_)
 	resto_movimiento.append(0)
 	vida.append(vida_)
+	vida_maxima.append(vida_maxima_)
 	estado.append(ESTADO_INACTIVA)
 	objetivo_id.append(SIN_OBJETIVO)
 	cooldown.append(0)
 	tipo_carga.append(0)
 	carga_milesimas.append(0)
 	radio_cm.append(radio_cm_)
+	resto_recoleccion.append(0)
+	progreso_construccion_milli.append(0)
 	return id_nuevo
+
+func construccion_terminada(i: int) -> bool:
+	return tiempo_construccion_milli[i] == 0 or progreso_construccion_milli[i] >= tiempo_construccion_milli[i]
 
 ## Busqueda binaria por id: los arreglos siempre estan ordenados. -1 si no existe.
 func indice_de(id_buscado: int) -> int:
@@ -98,6 +124,10 @@ func matar(id_buscado: int) -> bool:
 	tipo_carga.remove_at(i)
 	carga_milesimas.remove_at(i)
 	radio_cm.remove_at(i)
+	vida_maxima.remove_at(i)
+	resto_recoleccion.remove_at(i)
+	progreso_construccion_milli.remove_at(i)
+	tiempo_construccion_milli.remove_at(i)
 	return true
 
 func fijar_destino(id_buscado: int, destino_x_: int, destino_y_: int) -> bool:
