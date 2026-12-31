@@ -85,6 +85,15 @@ func _agregar_comun(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, vida
 func construccion_terminada(i: int) -> bool:
 	return tiempo_construccion_milli[i] == 0 or progreso_construccion_milli[i] >= tiempo_construccion_milli[i]
 
+## Cuenta las entidades vivas de un tipo y dueño, para los topes de
+## poblacion por unidad (docs/BACKLOG_MVP.md tarea 10).
+func contar_tipo(dueño_buscado: int, tipo_buscado: int) -> int:
+	var total: int = 0
+	for i in range(id.size()):
+		if dueño[i] == dueño_buscado and tipo[i] == tipo_buscado:
+			total += 1
+	return total
+
 ## Busqueda binaria por id: los arreglos siempre estan ordenados. -1 si no existe.
 func indice_de(id_buscado: int) -> int:
 	var lo: int = 0

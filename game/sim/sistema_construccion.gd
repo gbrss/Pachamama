@@ -6,6 +6,12 @@
 class_name SistemaConstruccion
 extends RefCounted
 
+## docs/GDD.md: "No hay unidades militares ni Cuartel hasta la Edad
+## Clasica." El comando BUILD de un edificio de una edad mayor a la del
+## jugador se ignora.
+static func puede_iniciar(edad_edificio: int, edad_jugador: int) -> bool:
+	return edad_jugador >= edad_edificio
+
 ## Retorna true si la construccion se termino justo en este tick.
 static func avanzar(ent: Entidades, i: int, cantidad_aldeanos: int, velocidad_pct_por_aldeano: Array) -> bool:
 	if ent.construccion_terminada(i):

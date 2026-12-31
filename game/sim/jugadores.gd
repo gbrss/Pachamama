@@ -11,12 +11,20 @@ const ORO: int = 2
 var comida_milli: PackedInt64Array = PackedInt64Array()
 var madera_milli: PackedInt64Array = PackedInt64Array()
 var oro_milli: PackedInt64Array = PackedInt64Array()
+const EDAD_ARCAICA: int = 1
+const EDAD_CLASICA: int = 2
+var edad: PackedInt64Array = PackedInt64Array()
+var poblacion_usada: PackedInt64Array = PackedInt64Array()
+var poblacion_maxima: PackedInt64Array = PackedInt64Array()
 
-func _init(cantidad_jugadores: int, comida_inicial_milli: int = 0, madera_inicial_milli: int = 0, oro_inicial_milli: int = 0) -> void:
+func _init(cantidad_jugadores: int, comida_inicial_milli: int = 0, madera_inicial_milli: int = 0, oro_inicial_milli: int = 0, poblacion_maxima_inicial: int = 0) -> void:
 	for _i in range(cantidad_jugadores):
 		comida_milli.append(comida_inicial_milli)
 		madera_milli.append(madera_inicial_milli)
 		oro_milli.append(oro_inicial_milli)
+		edad.append(EDAD_ARCAICA)
+		poblacion_usada.append(0)
+		poblacion_maxima.append(poblacion_maxima_inicial)
 
 func saldo(jugador: int, tipo: int) -> int:
 	match tipo:
