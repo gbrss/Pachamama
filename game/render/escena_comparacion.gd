@@ -33,6 +33,7 @@ func _ready() -> void:
 	_crear_andenes_decorativos()
 	_crear_montañas_de_fondo()
 	_crear_vegetacion_y_rocas()
+	_crear_base_de_ejemplo()
 	_ubicar_camaras()
 
 ## Convierte coordenadas del mapa (metros, origen suroeste, y hacia el
@@ -57,7 +58,7 @@ func _crear_ambiente() -> void:
 	entorno.sky = cielo
 	entorno.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	entorno.ambient_light_color = Color(0.75, 0.85, 0.95)
-	entorno.ambient_light_energy = 0.9
+	entorno.ambient_light_energy = 0.35
 
 	# Niebla ligera azulada solo para el fondo (docs/DIRECCION_ARTE.md).
 	entorno.fog_enabled = true
@@ -71,7 +72,7 @@ func _crear_ambiente() -> void:
 	entorno.adjustment_enabled = true
 	entorno.adjustment_saturation = 1.15
 	entorno.adjustment_contrast = 1.05
-	entorno.adjustment_brightness = 1.02
+	entorno.adjustment_brightness = 1.0
 	entorno.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 
 	var mundo := WorldEnvironment.new()
@@ -156,7 +157,10 @@ func _crear_rio_y_puentes() -> void:
 	material_rio.emission_energy_multiplier = 0.08
 	rio.material_override = material_rio
 	rio.position = mapa_a_mundo(MITAD_MAPA_M, MITAD_MAPA_M, 0.05)
-	rio.rotation_degrees = Vector3(0, 45, 0)
+	# x_m + y_m = 192 equivale, en mundo, a mundo.z = mundo.x (se puede
+	# verificar con los dos puentes): la caja, con su eje largo en X local,
+	# necesita -45 grados, no +45, para quedar sobre esa diagonal.
+	rio.rotation_degrees = Vector3(0, -45, 0)
 	add_child(rio)
 
 	# Isla central: plataforma de piedra que tapa el rio en el circulo de
@@ -331,9 +335,59 @@ func _ubicar_camaras() -> void:
 	# El objetivo queda bien dentro del mapa (no cerca del borde sur), para
 	# que la camara, que queda detras (al sur) del objetivo, no se meta
 	# entre las montañas de fondo.
-	_agregar_camara("CamaraBase", Vector2(42, 50), 42.0)
+	_agregar_camara("CamaraBase", Vector2(39, 39), 42.0)
 	_agregar_camara("CamaraCombate", Vector2(96, 96), 42.0)
-	_agregar_camara("CamaraMovil", Vector2(42, 50), 42.0)
+	_agregar_camara("CamaraMovil", Vector2(39, 39), 42.0)
+
+## La base del jugador 0, con edificios y aldeanos placeholder (tarea 16
+## del M2, docs/PROMPTS_VISUALES_CLAUDE_CODE.md "sesion V2"): Centro del
+## Ayllu, dos Wasi, Colca elevada, andenes con cultivos, Huaca con
+## ofrendas, estandartes azules, cercas, canastos, dos llamas, tres
+## aldeanos recolectando papas y un chasqui corriendo.
+func _crear_base_de_ejemplo() -> void:
+	const AZUL_JUGADOR_0 := Color(0x1E / 255.0, 0x6F / 255.0, 0xD9 / 255.0)
+
+	_agregar_edificio("centro_ayllu", Vector2(36, 36), AZUL_JUGADOR_0)
+	_agregar_edificio("wasi", Vector2(28, 32), AZUL_JUGADOR_0, 20.0)
+	_agregar_edificio("wasi", Vector2(30, 44), AZUL_JUGADOR_0, -35.0)
+	_agregar_edificio("colca", Vector2(50, 30), AZUL_JUGADOR_0)
+	_agregar_edificio("anden", Vector2(24, 40), AZUL_JUGADOR_0)
+	_agregar_edificio("huaca", Vector2(50, 46), AZUL_JUGADOR_0)
+
+	for punto in [Vector2(32, 28), Vector2(40, 28), Vector2(34, 46)]:
+		var cerca: Node3D = ModelosPlaceholder.crear_cerca(2.0)
+		cerca.position = mapa_a_mundo(punto.x, punto.y)
+		cerca.rotation_degrees.y = _rng.randf_range(0.0, 360.0)
+		add_child(cerca)
+
+	for punto in [Vector2(37, 33), Vector2(39, 34)]:
+		var canasto: Node3D = ModelosPlaceholder.crear_canasto()
+		canasto.position = mapa_a_mundo(punto.x, punto.y)
+		add_child(canasto)
+
+	for punto in [Vector2(41, 38), Vector2(33, 39)]:
+		var llama: Node3D = ModelosPlaceholder.crear_llama()
+		llama.position = mapa_a_mundo(punto.x, punto.y)
+		llama.rotation_degrees.y = _rng.randf_range(0.0, 360.0)
+		add_child(llama)
+
+	# Tres aldeanos "recolectando" cerca de un cultivo, con su anillo de
+	# seleccion, y un chasqui en postura de corredor cerca de la base.
+	for punto in [Vector2(24, 38), Vector2(24, 41), Vector2(26, 43)]:
+		var aldeano: Node3D = ModelosPlaceholder.crear_unidad("aldeano", AZUL_JUGADOR_0)
+		aldeano.position = mapa_a_mundo(punto.x, punto.y)
+		add_child(aldeano)
+
+	var chasqui: Node3D = ModelosPlaceholder.crear_unidad("chasqui", AZUL_JUGADOR_0)
+	chasqui.position = mapa_a_mundo(50, 40)
+	chasqui.rotation_degrees.y = -60.0
+	add_child(chasqui)
+
+func _agregar_edificio(tipo_id: String, centro_m: Vector2, color_equipo: Color, rotacion_y_grados: float = 0.0) -> void:
+	var edificio: Node3D = ModelosPlaceholder.crear_edificio(tipo_id, color_equipo)
+	edificio.position = mapa_a_mundo(centro_m.x, centro_m.y)
+	edificio.rotation_degrees.y = rotacion_y_grados
+	add_child(edificio)
 
 func _agregar_camara(nombre: String, objetivo_m: Vector2, altura_m: float) -> void:
 	const INCLINACION_GRADOS: float = 50.0
