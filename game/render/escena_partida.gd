@@ -42,11 +42,19 @@ var _seleccion: Array = [] # ids de entidad del jugador 0 seleccionadas
 var _arrastrando: bool = false
 var _inicio_arrastre_px: Vector2 = Vector2.ZERO
 
+var _datos_ayni: Dictionary = {}
+var _etiqueta_recursos: Label
+var _etiqueta_edad_ayni: Label
+var _etiqueta_seleccion: Label
+var _minimapa: Minimapa
+var _boton_poder: Button
+
 func _ready() -> void:
 	_crear_entorno_base()
 	_crear_partida()
 	_crear_camara()
 	_crear_base_inicial()
+	_crear_hud()
 
 func _crear_entorno_base() -> void:
 	var entorno_base := preload("res://render/escena_comparacion.tscn").instantiate()
@@ -65,6 +73,12 @@ func _crear_partida() -> void:
 	var datos_unidades: Array = CargadorDatos.cargar_archivo("res://data/unidades_mvp.json")["datos"]["unidades"]
 	var datos_edificios: Array = CargadorDatos.cargar_archivo("res://data/edificios_mvp.json")["datos"]["edificios"]
 	gestor = GestorPartida.new(SEMILLA_PARTIDA, datos_mapa, datos_unidades, datos_edificios)
+
+	var datos_economia: Dictionary = CargadorDatos.cargar_archivo("res://data/economia_mvp.json")["datos"]
+	_datos_ayni = datos_economia["ayni"]
+	var inicio: Dictionary = datos_economia["inicio"]
+	gestor.fijar_recursos_iniciales(0, int(inicio["comida"]) * 1000, int(inicio["madera"]) * 1000, int(inicio["oro"]) * 1000, int(inicio["poblacion_maxima"]))
+	gestor.fijar_recursos_iniciales(1, int(inicio["comida"]) * 1000, int(inicio["madera"]) * 1000, int(inicio["oro"]) * 1000, int(inicio["poblacion_maxima"]))
 
 func _crear_camara() -> void:
 	camara = Camera3D.new()
@@ -117,6 +131,7 @@ func _process(delta: float) -> void:
 	_panear_camara(delta)
 	_avanzar_simulacion(delta)
 	_sincronizar_nodos()
+	_actualizar_hud()
 
 func _panear_camara(delta: float) -> void:
 	var direccion := Vector2.ZERO
@@ -271,3 +286,157 @@ func _encolar_comando(jugador: int, comando: Dictionary) -> void:
 	if not _comandos_por_tick_futuro.has(tick_de_ejecucion):
 		_comandos_por_tick_futuro[tick_de_ejecucion] = []
 	_comandos_por_tick_futuro[tick_de_ejecucion].append(comando)
+
+## --- HUD de PC (tarea 18 del M2, docs/DIRECCION_ARTE.md "PC, a 1920 por
+## 1080"): barra superior de recursos/poblacion/edad/ayni, minimapa con rio
+## diagonal, panel de seleccion y boton de poder. Pendiente, documentado
+## igual que en GestorPartida: colas de produccion (no hay produccion
+## conectada todavia) y el cooldown real del boton de poder (CAST_POWER se
+## valida pero no hace nada aun). La interfaz solo lee el estado del
+## gestor y arma/encola comandos: nunca lo escribe (docs/ARQUITECTURA.md).
+
+const AZUL_NOCHE := Color(0.07, 0.09, 0.16, 0.85)
+const DORADO_BORDE := Color(0xF2 / 255.0, 0xB3 / 255.0, 0x3D / 255.0)
+const CREMA_TEXTO := Color(0.95, 0.93, 0.85)
+const NOMBRES_AYNI := {"dormida": "Dormida", "atenta": "Atenta", "generosa": "Generosa"}
+const NOMBRES_EDAD := {1: "Arcaica", 2: "Clasica"}
+
+func _panel_con_borde(color_fondo: Color) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = color_fondo
+	estilo.border_color = DORADO_BORDE
+	estilo.set_border_width_all(2)
+	estilo.set_corner_radius_all(4)
+	panel.add_theme_stylebox_override("panel", estilo)
+	return panel
+
+func _etiqueta(texto: String, tamaño: int = 16) -> Label:
+	var etiqueta := Label.new()
+	etiqueta.text = texto
+	etiqueta.add_theme_color_override("font_color", CREMA_TEXTO)
+	etiqueta.add_theme_font_size_override("font_size", tamaño)
+	return etiqueta
+
+func _crear_hud() -> void:
+	var capa := CanvasLayer.new()
+	add_child(capa)
+
+	# Barra superior de 56 px: comida, madera, oro, favor, poblacion, edad y
+	# ayni con nombre de estado.
+	var barra_superior := _panel_con_borde(AZUL_NOCHE)
+	barra_superior.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	barra_superior.custom_minimum_size = Vector2(0, 56)
+	barra_superior.offset_bottom = 56
+	capa.add_child(barra_superior)
+	var fila_superior := HBoxContainer.new()
+	fila_superior.add_theme_constant_override("separation", 24)
+	barra_superior.add_child(fila_superior)
+	_etiqueta_recursos = _etiqueta("")
+	fila_superior.add_child(_etiqueta_recursos)
+	_etiqueta_edad_ayni = _etiqueta("")
+	fila_superior.add_child(_etiqueta_edad_ayni)
+
+	# Panel inferior de seleccion de 180 px de alto.
+	var panel_seleccion := _panel_con_borde(AZUL_NOCHE)
+	panel_seleccion.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	panel_seleccion.custom_minimum_size = Vector2(0, 180)
+	panel_seleccion.offset_top = -180
+	panel_seleccion.offset_bottom = 0
+	capa.add_child(panel_seleccion)
+	_etiqueta_seleccion = _etiqueta("Sin seleccion", 18)
+	panel_seleccion.add_child(_etiqueta_seleccion)
+
+	# Minimapa de 280 por 280 px abajo a la izquierda.
+	_minimapa = Minimapa.new()
+	_minimapa.escena = self
+	_minimapa.custom_minimum_size = Vector2(280, 280)
+	_minimapa.position = Vector2(16, get_viewport().get_visible_rect().size.y - 180 - 280 - 16)
+	capa.add_child(_minimapa)
+
+	# Boton de poder divino, grande y redondo, a la derecha.
+	_boton_poder = Button.new()
+	_boton_poder.text = "Poder"
+	_boton_poder.custom_minimum_size = Vector2(96, 96)
+	var estilo_boton := StyleBoxFlat.new()
+	estilo_boton.bg_color = AZUL_NOCHE
+	estilo_boton.border_color = DORADO_BORDE
+	estilo_boton.set_border_width_all(3)
+	estilo_boton.set_corner_radius_all(48)
+	_boton_poder.add_theme_stylebox_override("normal", estilo_boton)
+	_boton_poder.add_theme_stylebox_override("hover", estilo_boton)
+	_boton_poder.add_theme_stylebox_override("pressed", estilo_boton)
+	_boton_poder.add_theme_color_override("font_color", CREMA_TEXTO)
+	_boton_poder.position = Vector2(get_viewport().get_visible_rect().size.x - 96 - 24, get_viewport().get_visible_rect().size.y - 180 - 96 - 16)
+	_boton_poder.pressed.connect(_al_presionar_boton_de_poder)
+	capa.add_child(_boton_poder)
+
+func _al_presionar_boton_de_poder() -> void:
+	# CAST_POWER se valida pero todavia no hace nada en GestorPartida (ver
+	# su docstring): esto deja el cableado de la interfaz listo para
+	# cuando exista.
+	_encolar_comando(0, {"type": Comandos.CAST_POWER})
+
+func _actualizar_hud() -> void:
+	if gestor == null:
+		return
+	var comida: int = gestor.jugadores.comida_milli[0] / 1000
+	var madera: int = gestor.jugadores.madera_milli[0] / 1000
+	var oro: int = gestor.jugadores.oro_milli[0] / 1000
+	var favor: int = gestor.jugadores.favor[0]
+	var poblacion_usada: int = gestor.poblacion_usada_de(0)
+	var poblacion_maxima: int = gestor.jugadores.poblacion_maxima[0]
+	_etiqueta_recursos.text = "Comida %d   Madera %d   Oro %d   Favor %d   Poblacion %d/%d" % [comida, madera, oro, favor, poblacion_usada, poblacion_maxima]
+
+	var edad: int = gestor.jugadores.edad[0]
+	var ayni: int = gestor.jugadores.ayni[0]
+	var nivel_ayni: Dictionary = SistemaAyni.nivel_de(ayni, _datos_ayni["niveles"])
+	var nombre_ayni: String = NOMBRES_AYNI.get(nivel_ayni.get("id", "dormida"), "Dormida")
+	_etiqueta_edad_ayni.text = "Edad %s   Ayni: %s (%d)" % [NOMBRES_EDAD.get(edad, "?"), nombre_ayni, ayni]
+
+	if _seleccion.is_empty():
+		_etiqueta_seleccion.text = "Sin seleccion"
+	elif _seleccion.size() == 1:
+		var i: int = gestor.entidades.indice_de(_seleccion[0])
+		if i == -1:
+			_etiqueta_seleccion.text = "Sin seleccion"
+		else:
+			var datos: Dictionary = gestor.datos_de_tipo(gestor.entidades.tipo[i])
+			_etiqueta_seleccion.text = "%s   PV %d/%d" % [datos.get("nombre", "?"), gestor.entidades.vida[i], gestor.entidades.vida_maxima[i]]
+	else:
+		_etiqueta_seleccion.text = "%d unidades seleccionadas" % _seleccion.size()
+
+	_minimapa.queue_redraw()
+
+## Minimapa circular... no, cuadrado de docs/DIRECCION_ARTE.md ("Minimapa
+## de 280 por 280 px"), con el rio diagonal del Valle Andino, las dos bases,
+## la huaca neutral y el rectangulo de la camara.
+class Minimapa extends Control:
+	const _AZUL_NOCHE := Color(0.07, 0.09, 0.16, 0.85)
+	const _DORADO_BORDE := Color(0xF2 / 255.0, 0xB3 / 255.0, 0x3D / 255.0)
+	const _CREMA_TEXTO := Color(0.95, 0.93, 0.85)
+	const _TURQUESA := Color(0x19 / 255.0, 0xB8 / 255.0, 0xC4 / 255.0)
+
+	var escena: Node3D
+
+	func _mapa_a_px(punto_m: Vector2, lado: float, escala: float) -> Vector2:
+		return Vector2(punto_m.x * escala, lado - punto_m.y * escala)
+
+	func _draw() -> void:
+		var lado: float = size.x
+		draw_rect(Rect2(Vector2.ZERO, size), _AZUL_NOCHE)
+		draw_rect(Rect2(Vector2.ZERO, size), _DORADO_BORDE, false, 2.0)
+
+		var escala: float = lado / 192.0
+		draw_line(_mapa_a_px(Vector2(0, 192), lado, escala), _mapa_a_px(Vector2(192, 0), lado, escala), _TURQUESA, 3.0)
+		draw_circle(_mapa_a_px(Vector2(96, 96), lado, escala), 5.0, Color(0.8, 0.8, 0.8))
+		draw_circle(_mapa_a_px(Vector2(36, 36), lado, escala), 6.0, escena.AZUL_JUGADOR_0)
+		draw_circle(_mapa_a_px(Vector2(156, 156), lado, escala), 6.0, escena.ROJO_JUGADOR_1)
+
+		if escena.camara:
+			var objetivo_m: Vector2 = escena._objetivo_camara_m
+			var altura: float = escena.ALTURAS_ZOOM[escena._indice_zoom]
+			var medio_lado_m: float = altura * 0.9
+			var esquina: Vector2 = _mapa_a_px(objetivo_m - Vector2(medio_lado_m, medio_lado_m), lado, escala)
+			var lado_px: float = medio_lado_m * 2.0 * escala
+			draw_rect(Rect2(esquina - Vector2(0, lado_px), Vector2(lado_px, lado_px)), _CREMA_TEXTO, false, 1.5)

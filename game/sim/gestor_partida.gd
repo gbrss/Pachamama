@@ -40,7 +40,31 @@ func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, li
 	for datos_edificio in lista_datos_edificios:
 		datos_edificios_por_codigo[int(datos_edificio["codigo"])] = datos_edificio
 
-func _datos_de_tipo(tipo: int) -> Dictionary:
+## Recursos y poblacion iniciales de un jugador (game/data/economia_mvp.json
+## "inicio"), para que la interfaz tenga algo real que mostrar en el HUD
+## (tarea 18 del M2) desde el primer tick. La economia en si (recolectar,
+## gastar) sigue pendiente: ver el docstring de arriba.
+func fijar_recursos_iniciales(jugador: int, comida_milli: int, madera_milli: int, oro_milli: int, poblacion_maxima: int) -> void:
+	jugadores.comida_milli[jugador] = comida_milli
+	jugadores.madera_milli[jugador] = madera_milli
+	jugadores.oro_milli[jugador] = oro_milli
+	jugadores.poblacion_maxima[jugador] = poblacion_maxima
+
+## Poblacion ocupada por las unidades vivas del jugador (campo "poblacion"
+## de game/data/unidades_mvp.json). Los edificios no ocupan poblacion.
+func poblacion_usada_de(jugador: int) -> int:
+	var total: int = 0
+	for i in range(entidades.cantidad()):
+		if entidades.dueño[i] != jugador:
+			continue
+		var datos_unidad: Dictionary = datos_unidades_por_codigo.get(entidades.tipo[i], {})
+		total += int(datos_unidad.get("poblacion", 0))
+	return total
+
+## Datos de balance (game/data/unidades_mvp.json o edificios_mvp.json) de
+## un tipo de entidad, para que la interfaz pueda mostrar nombre/vida/etc.
+## sin duplicar los JSON.
+func datos_de_tipo(tipo: int) -> Dictionary:
 	if datos_unidades_por_codigo.has(tipo):
 		return datos_unidades_por_codigo[tipo]
 	return datos_edificios_por_codigo.get(tipo, {})
@@ -160,8 +184,8 @@ func _atacar_objetivos_en_rango() -> void:
 		if j == -1:
 			entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
 			continue
-		var datos_atacante: Dictionary = _datos_de_tipo(entidades.tipo[i])
-		var datos_objetivo: Dictionary = _datos_de_tipo(entidades.tipo[j])
+		var datos_atacante: Dictionary = datos_de_tipo(entidades.tipo[i])
+		var datos_objetivo: Dictionary = datos_de_tipo(entidades.tipo[j])
 		SistemaCombate.avanzar_ataque(entidades, i, j, datos_atacante, datos_objetivo, proyectiles)
 
 func _limpiar_muertas() -> void:
