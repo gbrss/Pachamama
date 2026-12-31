@@ -55,6 +55,7 @@ func _ready() -> void:
 	_crear_camara()
 	_crear_base_inicial()
 	_crear_hud()
+	_crear_niebla_de_guerra()
 
 func _crear_entorno_base() -> void:
 	var entorno_base := preload("res://render/escena_comparacion.tscn").instantiate()
@@ -132,6 +133,7 @@ func _process(delta: float) -> void:
 	_avanzar_simulacion(delta)
 	_sincronizar_nodos()
 	_actualizar_hud()
+	_actualizar_niebla_de_guerra()
 
 func _panear_camara(delta: float) -> void:
 	var direccion := Vector2.ZERO
@@ -440,3 +442,96 @@ class Minimapa extends Control:
 			var esquina: Vector2 = _mapa_a_px(objetivo_m - Vector2(medio_lado_m, medio_lado_m), lado, escala)
 			var lado_px: float = medio_lado_m * 2.0 * escala
 			draw_rect(Rect2(esquina - Vector2(0, lado_px), Vector2(lado_px, lado_px)), _CREMA_TEXTO, false, 1.5)
+
+## --- Niebla de guerra (tarea 19 del M2, docs/ARQUITECTURA.md "Niebla de
+## guerra": "la simulacion conoce todo, la interfaz oculta lo no explorado
+## y atenua lo explorado sin vision actual"). Puramente de interfaz: solo
+## lee posiciones y vision_cm del GestorPartida, nunca escribe en el.
+## Las unidades y edificios rivales se ocultan fuera de la vision actual
+## del jugador 0; el terreno se cubre con una textura de niebla que es
+## opaca en lo no explorado y semitransparente en lo explorado sin vision.
+const NIEBLA_CELDAS_LADO: int = 48 # 4 m por celda: 192 m / 48.
+const NIEBLA_METROS_POR_CELDA: float = 192.0 / float(NIEBLA_CELDAS_LADO)
+const NIEBLA_ALPHA_NO_EXPLORADO: float = 1.0
+const NIEBLA_ALPHA_EXPLORADO: float = 0.55
+
+var _visto_alguna_vez: PackedByteArray = PackedByteArray()
+var _imagen_niebla: Image
+var _textura_niebla: ImageTexture
+var _malla_niebla: MeshInstance3D
+
+func _crear_niebla_de_guerra() -> void:
+	_visto_alguna_vez.resize(NIEBLA_CELDAS_LADO * NIEBLA_CELDAS_LADO)
+	_imagen_niebla = Image.create(NIEBLA_CELDAS_LADO, NIEBLA_CELDAS_LADO, false, Image.FORMAT_RGBA8)
+	_imagen_niebla.fill(Color(0, 0, 0, NIEBLA_ALPHA_NO_EXPLORADO))
+	_textura_niebla = ImageTexture.create_from_image(_imagen_niebla)
+
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = _textura_niebla
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	material.no_depth_test = true
+
+	var malla := PlaneMesh.new()
+	malla.size = Vector2(192.0, 192.0)
+	_malla_niebla = MeshInstance3D.new()
+	_malla_niebla.mesh = malla
+	_malla_niebla.material_override = material
+	_malla_niebla.position = mapa_a_mundo(96.0, 96.0, 0.5)
+	add_child(_malla_niebla)
+
+## Circulos de vision del jugador 0: sus unidades y edificios vivos, con el
+## vision_cm de sus datos de balance.
+func _circulos_de_vision_jugador_0() -> Array:
+	var circulos: Array = []
+	for i in range(gestor.entidades.cantidad()):
+		if gestor.entidades.dueño[i] != 0:
+			continue
+		var datos: Dictionary = gestor.datos_de_tipo(gestor.entidades.tipo[i])
+		var vision_cm: int = int(datos.get("vision_cm", 0))
+		if vision_cm > 0:
+			circulos.append(Vector3(gestor.entidades.x[i], gestor.entidades.y[i], vision_cm))
+	return circulos
+
+func _actualizar_niebla_de_guerra() -> void:
+	var circulos: Array = _circulos_de_vision_jugador_0()
+
+	for gy in range(NIEBLA_CELDAS_LADO):
+		for gx in range(NIEBLA_CELDAS_LADO):
+			var centro_x_cm: float = (gx + 0.5) * NIEBLA_METROS_POR_CELDA * 100.0
+			var centro_y_cm: float = (gy + 0.5) * NIEBLA_METROS_POR_CELDA * 100.0
+			var visible_ahora: bool = false
+			for circulo in circulos:
+				var dx: float = centro_x_cm - circulo.x
+				var dy: float = centro_y_cm - circulo.y
+				if dx * dx + dy * dy <= circulo.z * circulo.z:
+					visible_ahora = true
+					break
+			var indice: int = gy * NIEBLA_CELDAS_LADO + gx
+			if visible_ahora:
+				_visto_alguna_vez[indice] = 1
+				_imagen_niebla.set_pixel(gx, NIEBLA_CELDAS_LADO - 1 - gy, Color(0, 0, 0, 0.0))
+			elif _visto_alguna_vez[indice] == 1:
+				_imagen_niebla.set_pixel(gx, NIEBLA_CELDAS_LADO - 1 - gy, Color(0, 0, 0, NIEBLA_ALPHA_EXPLORADO))
+			else:
+				_imagen_niebla.set_pixel(gx, NIEBLA_CELDAS_LADO - 1 - gy, Color(0, 0, 0, NIEBLA_ALPHA_NO_EXPLORADO))
+	_textura_niebla.update(_imagen_niebla)
+
+	# Oculta unidades y edificios rivales fuera de la vision actual: la
+	# niebla no solo atenua el terreno, tambien esconde la informacion que
+	# la simulacion ve pero el jugador 0 todavia no.
+	for i in range(gestor.entidades.cantidad()):
+		if gestor.entidades.dueño[i] == 0:
+			continue
+		var nodo: Node3D = _nodos_por_id.get(gestor.entidades.id[i])
+		if nodo == null:
+			continue
+		var visible_ahora: bool = false
+		for circulo in circulos:
+			var dx: float = gestor.entidades.x[i] - circulo.x
+			var dy: float = gestor.entidades.y[i] - circulo.y
+			if dx * dx + dy * dy <= circulo.z * circulo.z:
+				visible_ahora = true
+				break
+		nodo.visible = visible_ahora
