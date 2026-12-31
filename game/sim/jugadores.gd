@@ -16,6 +16,10 @@ const EDAD_CLASICA: int = 2
 var edad: PackedInt64Array = PackedInt64Array()
 var poblacion_usada: PackedInt64Array = PackedInt64Array()
 var poblacion_maxima: PackedInt64Array = PackedInt64Array()
+## Favor (tope 100) y ayni (0 a 100), enteros, no en milesimas: ver
+## docs/GDD.md y game/data/economia_mvp.json.
+var favor: PackedInt64Array = PackedInt64Array()
+var ayni: PackedInt64Array = PackedInt64Array()
 
 func _init(cantidad_jugadores: int, comida_inicial_milli: int = 0, madera_inicial_milli: int = 0, oro_inicial_milli: int = 0, poblacion_maxima_inicial: int = 0) -> void:
 	for _i in range(cantidad_jugadores):
@@ -25,6 +29,14 @@ func _init(cantidad_jugadores: int, comida_inicial_milli: int = 0, madera_inicia
 		edad.append(EDAD_ARCAICA)
 		poblacion_usada.append(0)
 		poblacion_maxima.append(poblacion_maxima_inicial)
+		favor.append(0)
+		ayni.append(0)
+
+func agregar_favor(jugador: int, cantidad: int, favor_maximo: int) -> void:
+	favor[jugador] = clampi(favor[jugador] + cantidad, 0, favor_maximo)
+
+func agregar_ayni(jugador: int, cantidad: int, ayni_maximo: int) -> void:
+	ayni[jugador] = clampi(ayni[jugador] + cantidad, 0, ayni_maximo)
 
 func saldo(jugador: int, tipo: int) -> int:
 	match tipo:
