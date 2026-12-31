@@ -58,15 +58,16 @@ func _test_60_unidades_cruzan_sin_atravesar_rio_ni_edificio() -> void:
 
 	var ent := Entidades.new()
 	var rng := RngXorshift64.new(555)
+	const RADIO_UNIDAD_CM: int = 35
 	for i in range(60):
 		var dx: int = rng.next_range(401) - 200
 		var dy: int = rng.next_range(401) - 200
 		var x_cm: int = mapa.centro_x_cm(36) + dx
 		var y_cm: int = mapa.centro_y_cm(36) + dy
-		ent.crear(1, 0, x_cm, y_cm, 100, 380)
+		ent.crear(1, 0, x_cm, y_cm, 100, 380, RADIO_UNIDAD_CM)
 
-	var destino_cm_x: int = mapa.centro_x_cm(destino_gx)
-	var destino_cm_y: int = mapa.centro_y_cm(destino_gy)
+	var centro_destino_x: int = mapa.centro_x_cm(destino_gx)
+	var centro_destino_y: int = mapa.centro_y_cm(destino_gy)
 	var ningun_bloqueo_cruzado: bool = true
 	var llegaron: int = 0
 	var max_ticks: int = 4000
@@ -79,14 +80,20 @@ func _test_60_unidades_cruzan_sin_atravesar_rio_ni_edificio() -> void:
 			var gy: int = ent.y[i] / Mapa.CM_POR_CELDA
 			if mapa.esta_bloqueada(gx, gy):
 				ningun_bloqueo_cruzado = false
-			if ent.x[i] != destino_cm_x or ent.y[i] != destino_cm_y:
+			var offset: Array = SistemaFormacion.offset_por_indice(i, ent.radio_cm[i])
+			if ent.x[i] != centro_destino_x + offset[0] or ent.y[i] != centro_destino_y + offset[1]:
 				todas_llegaron = false
 		if todas_llegaron:
 			llegaron = ent.cantidad()
 			break
 
 	_esperar("ninguna unidad pisa una celda bloqueada por el rio o el edificio de prueba", ningun_bloqueo_cruzado, true)
-	_esperar("las 60 unidades llegan al destino cruzando por la isla o un puente", llegaron, 60)
+	_esperar("las 60 unidades llegan a su puesto de formacion cruzando por la isla o un puente", llegaron, 60)
+
+	var posiciones_unicas: Dictionary = {}
+	for i in range(ent.cantidad()):
+		posiciones_unicas["%d,%d" % [ent.x[i], ent.y[i]]] = true
+	_esperar("las 60 unidades no quedan apiladas en el mismo punto", posiciones_unicas.size(), 60)
 
 func _initialize() -> void:
 	_test_geometria_del_rio()

@@ -23,6 +23,7 @@ var objetivo_id: PackedInt64Array = PackedInt64Array()
 var cooldown: PackedInt64Array = PackedInt64Array()
 var tipo_carga: PackedInt64Array = PackedInt64Array()
 var carga_milesimas: PackedInt64Array = PackedInt64Array()
+var radio_cm: PackedInt64Array = PackedInt64Array()
 
 const SIN_OBJETIVO: int = -1
 const ESTADO_INACTIVA: int = 0
@@ -37,7 +38,7 @@ func proximo_id() -> int:
 
 ## Crea una entidad nueva al final de los arreglos y retorna su id, que
 ## nunca se reutiliza. El destino inicial es su propia posicion (quieta).
-func crear(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, velocidad_cm_s_: int) -> int:
+func crear(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, velocidad_cm_s_: int, radio_cm_: int) -> int:
 	var id_nuevo: int = _proximo_id
 	_proximo_id += 1
 	id.append(id_nuevo)
@@ -55,6 +56,7 @@ func crear(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, velocidad_cm_
 	cooldown.append(0)
 	tipo_carga.append(0)
 	carga_milesimas.append(0)
+	radio_cm.append(radio_cm_)
 	return id_nuevo
 
 ## Busqueda binaria por id: los arreglos siempre estan ordenados. -1 si no existe.
@@ -95,6 +97,7 @@ func matar(id_buscado: int) -> bool:
 	cooldown.remove_at(i)
 	tipo_carga.remove_at(i)
 	carga_milesimas.remove_at(i)
+	radio_cm.remove_at(i)
 	return true
 
 func fijar_destino(id_buscado: int, destino_x_: int, destino_y_: int) -> bool:

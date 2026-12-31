@@ -16,7 +16,7 @@ func _test_crear_y_matar_sin_reutilizar_ids() -> void:
 	var ent := Entidades.new()
 	var ids: Array[int] = []
 	for i in range(5):
-		ids.append(ent.crear(1, 0, 0, 0, 100, 380))
+		ids.append(ent.crear(1, 0, 0, 0, 100, 380, 35))
 	_esperar("se crean 5 entidades con ids 1..5", ids, [1, 2, 3, 4, 5])
 	_esperar("cantidad tras crear", ent.cantidad(), 5)
 
@@ -28,7 +28,7 @@ func _test_crear_y_matar_sin_reutilizar_ids() -> void:
 	_esperar("matar un id que no existe retorna false", ent.matar(3), false)
 	_esperar("matar un id que nunca existio retorna false", ent.matar(999), false)
 
-	var nuevo_id: int = ent.crear(2, 1, 0, 0, 50, 300)
+	var nuevo_id: int = ent.crear(2, 1, 0, 0, 50, 300, 35)
 	_esperar("el id nuevo no reutiliza el id 3 muerto", nuevo_id, 6)
 	_esperar("cantidad tras crear de nuevo", ent.cantidad(), 5)
 	_esperar("el id 3 sigue sin existir", ent.existe(3), false)

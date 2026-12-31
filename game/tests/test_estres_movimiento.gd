@@ -27,7 +27,7 @@ func _crear_entidades() -> Entidades:
 		var destino_x: int = rng.next_range(LADO_MAPA_CM)
 		var destino_y: int = rng.next_range(LADO_MAPA_CM)
 		var velocidad: int = 100 + rng.next_range(500) # 100 a 599 cm/s
-		var id_nuevo: int = ent.crear(1, 0, x0, y0, 100, velocidad)
+		var id_nuevo: int = ent.crear(1, 0, x0, y0, 100, velocidad, 35)
 		ent.fijar_destino(id_nuevo, destino_x, destino_y)
 	return ent
 
