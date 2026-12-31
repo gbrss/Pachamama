@@ -38,6 +38,12 @@ func agregar_favor(jugador: int, cantidad: int, favor_maximo: int) -> void:
 func agregar_ayni(jugador: int, cantidad: int, ayni_maximo: int) -> void:
 	ayni[jugador] = clampi(ayni[jugador] + cantidad, 0, ayni_maximo)
 
+func gastar_favor(jugador: int, cantidad: int) -> bool:
+	if favor[jugador] < cantidad:
+		return false
+	favor[jugador] -= cantidad
+	return true
+
 func saldo(jugador: int, tipo: int) -> int:
 	match tipo:
 		COMIDA:
