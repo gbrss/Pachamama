@@ -89,6 +89,13 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	var resultado_lobby: Dictionary = Lobby.new().verificar(transporte, 2, LIMITE_CONEXION_MS)
+	if not resultado_lobby["ok"]:
+		push_error("El lobby rechazo la partida: %s" % resultado_lobby["motivo"])
+		_escribir_resultado(ruta_salida, -1, -1, 0)
+		quit(1)
+		return
+
 	var coordinador := CoordinadorLockstep.new(gestor, 2, jugador_local, transporte)
 
 	# Jugador 0 (creador) ataca una sola vez al Centro rival en el tick 1;
