@@ -64,7 +64,7 @@ Proyectiles: hondero 25 m/s, boleador 22 m/s, amaru 18 m/s, atalaya 30 m/s. Pers
 
 ## Poderes
 
-Conectados a la simulacion (`game/sim/gestor_partida.gd`, `_aplicar_cast_power`). Numeros en `game/data/economia_mvp.json` ("poderes" y "pasivas"; cooldowns y duraciones en ticks, 15 por segundo).
+Conectados a la simulacion (`game/sim/gestor_partida.gd`, `_aplicar_cast_power`, que delega costo/cooldown/descuento a `SistemaPoderes`, tarea 13 del M1). Numeros en `game/data/poderes_mvp.json` (codigos 201 Luz del Amanecer, 202 Temblor del Apu, 203 Camino de Estrellas; cooldowns y duraciones en ticks, 15 por segundo) y pasivas en `game/data/economia_mvp.json` ("pasivas_dios_menor").
 
 - Luz del Amanecer (Inti): 15 favor, cooldown 180 segundos, revela el mapa 5 segundos y cura 30 a unidades aliadas.
 - Temblor del Apu: 20 favor, cooldown 240 segundos, radio 6 metros, ralentiza 40 por ciento por 4 segundos y 100 de daño a edificios. Ofensivo: baja el ayni en 5.

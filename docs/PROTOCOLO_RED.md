@@ -33,7 +33,7 @@ Tipos del MVP, con código numérico estable para el replay:
 | 5 | BUILD | units, building (código de tipo), x, y |
 | 6 | TRAIN | building (id de entidad), unit (código de tipo) |
 | 7 | RESEARCH_AGE | god (1 Apu, 2 Chaska) |
-| 8 | CAST_POWER | power (código: 1 Inti, 2 Apu, 3 Chaska), x, y si el poder es de punto (Apu) |
+| 8 | CAST_POWER | power (código de game/data/poderes_mvp.json: 201 Luz del Amanecer, 202 Temblor del Apu, 203 Camino de Estrellas), x, y si el poder es de punto (202) |
 | 9 | SET_RALLY | building, x, y |
 | 10 | STOP | units |
 | 11 | SURRENDER | sin campos |

@@ -35,8 +35,6 @@ const MODO_OFRENDANDO: int = 4
 const RADIO_LLEGADA_ECONOMIA_CM: int = 200
 
 const CODIGO_ALDEANO: int = 1
-const CODIGO_CHASQUI: int = 2
-const CODIGO_BOLEADOR: int = 5
 const CODIGO_HUACA: int = 106
 
 var tick: int = 0
@@ -75,13 +73,13 @@ var _huaca_neutral_contador_ayni: int = 0
 ## pasivas.
 var dios_elegido_por_jugador: Dictionary = {}
 
-## Cooldown restante en ticks por jugador y codigo de poder, y si a ese
-## jugador todavia le queda el primer uso gratis de ese poder
-## (docs/BALANCE_MVP.md "Primer uso de cada poder gratis").
-var _cooldown_poder: Dictionary = {}
-var _primer_uso_usado: Dictionary = {}
+## Estado externo de SistemaPoderes (tarea 13 del M1, game/sim/
+## sistema_poderes.gd): "jugador:codigo" -> {"usado_antes", "cooldown_
+## restante"}. datos_poderes_por_codigo sale de game/data/poderes_mvp.json.
+var estado_poderes: Dictionary = {}
+var datos_poderes_por_codigo: Dictionary = {}
 
-func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, lista_datos_edificios: Array, datos_economia_: Dictionary = {}) -> void:
+func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, lista_datos_edificios: Array, datos_economia_: Dictionary = {}, lista_datos_poderes: Array = []) -> void:
 	rng = RngXorshift64.new(semilla)
 	entidades = Entidades.new()
 	mapa = Mapa.new(datos_mapa)
@@ -89,6 +87,8 @@ func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, li
 	jugadores = Jugadores.new(2)
 	nodos = NodosRecursos.new()
 	datos_economia = datos_economia_
+	for datos_poder in lista_datos_poderes:
+		datos_poderes_por_codigo[int(datos_poder["codigo"])] = datos_poder
 	for datos_unidad in lista_datos_unidades:
 		datos_unidades_por_codigo[int(datos_unidad["codigo"])] = datos_unidad
 	for datos_edificio in lista_datos_edificios:
@@ -230,7 +230,7 @@ func avanzar_tick(comandos: Array) -> Variant:
 
 	# 7. Poderes divinos: bajar cooldowns (CAST_POWER ya se aplico en el
 	# paso 1, junto con el resto de los comandos del tick).
-	_avanzar_cooldowns_poderes()
+	SistemaPoderes.avanzar_cooldowns(estado_poderes)
 
 	# 8. Muertes y limpieza.
 	_limpiar_muertas()
@@ -294,45 +294,37 @@ func _aplicar_comando(comando: Dictionary) -> void:
 			pass # Pendiente: ver docstring de arriba.
 
 ## docs/PROTOCOLO_RED.md "CAST_POWER: power (codigo), x, y si el poder es
-## de punto". Codigos (game/data/economia_mvp.json "poderes"): 1 Inti
-## (Luz del Amanecer, disponible desde la Edad Arcaica), 2 Apu (Temblor
-## del Apu, de punto), 3 Chaska (Camino de Estrellas, sobre todas las
-## unidades propias). Favor, cooldown y primer uso gratis por
-## docs/BALANCE_MVP.md "Poderes".
+## de punto". Codigos de game/data/poderes_mvp.json: 201 Luz del
+## Amanecer (Inti, disponible desde la Edad Arcaica, sin dios elegido),
+## 202 Temblor del Apu (de punto, solo para quien eligio Apu), 203
+## Camino de Estrellas (sobre todas las unidades propias, solo para
+## quien eligio Chaska). Costo, cooldown, primer uso gratis y descuento
+## de ayni "Tierra generosa" los resuelve SistemaPoderes (tarea 13 del
+## M1, game/sim/sistema_poderes.gd), que ya existia y no se usaba desde
+## ningun lado: aca solo se aplican los efectos de juego.
 func _aplicar_cast_power(jugador: int, comando: Dictionary) -> void:
 	var codigo: int = int(comando.get("power", -1))
-	var nombre: String = _nombre_de_codigo_poder(codigo)
-	if nombre.is_empty():
-		return
-	if nombre != "inti" and dios_elegido_por_jugador.get(jugador, "") != nombre:
-		return
-
-	var datos_poder: Dictionary = datos_economia.get("poderes", {}).get(nombre, {})
+	var datos_poder: Dictionary = datos_poderes_por_codigo.get(codigo, {})
 	if datos_poder.is_empty():
 		return
-	var clave: String = "%d:%d" % [jugador, codigo]
-	if int(_cooldown_poder.get(clave, 0)) > 0:
+	var dios_del_poder: String = str(datos_poder.get("dios", ""))
+	if dios_del_poder != "inti" and dios_elegido_por_jugador.get(jugador, "") != dios_del_poder:
 		return
 
 	var niveles_ayni: Array = datos_economia.get("ayni", {}).get("niveles", [])
-	var descuento_pct: int = SistemaAyni.descuento_poderes_pct_de(jugadores.ayni[jugador], niveles_ayni)
-	var costo_favor: int = int(datos_poder.get("favor", 0))
-	if _primer_uso_usado.get(clave, false):
-		costo_favor = (costo_favor * (100 - descuento_pct)) / 100
-		if jugadores.favor[jugador] < costo_favor:
-			return
-		jugadores.gastar_favor(jugador, costo_favor)
-	else:
-		_primer_uso_usado[clave] = true
+	var ayni_maximo: int = int(datos_economia.get("ayni", {}).get("maximo", 100))
+	var resultado: Dictionary = SistemaPoderes.intentar_usar(estado_poderes, jugador, datos_poder, jugadores, ayni_maximo, niveles_ayni)
+	if not resultado.get("ok", false):
+		return
 
-	_cooldown_poder[clave] = int(datos_poder.get("cooldown_ticks", 0))
-
-	match nombre:
-		"inti":
+	match str(datos_poder.get("id", "")):
+		"luz_del_amanecer":
 			for i in range(entidades.cantidad()):
 				if entidades.dueño[i] == jugador and datos_unidades_por_codigo.has(entidades.tipo[i]):
-					entidades.vida[i] = min(entidades.vida_maxima[i], entidades.vida[i] + int(datos_poder.get("curacion_vida", 0)))
-		"apu":
+					entidades.vida[i] = min(entidades.vida_maxima[i], entidades.vida[i] + int(datos_poder.get("cura_unidades_aliadas", 0)))
+			# revela_mapa_ticks: fog-of-war, puramente de render, ver
+			# docs/DECISIONES.md.
+		"temblor_del_apu":
 			var centro_x: int = int(comando.get("x", 0))
 			var centro_y: int = int(comando.get("y", 0))
 			var radio_cm: int = int(datos_poder.get("radio_cm", 0))
@@ -347,31 +339,14 @@ func _aplicar_cast_power(jugador: int, comando: Dictionary) -> void:
 				if datos_unidades_por_codigo.has(entidades.tipo[i]):
 					SistemaCombate.aplicar_ralentizacion(entidades, i, int(datos_poder.get("ralentiza_pct", 0)), int(datos_poder.get("ralentiza_ticks", 0)))
 				elif datos_edificios_por_codigo.has(entidades.tipo[i]):
-					entidades.vida[i] = max(0, entidades.vida[i] - int(datos_poder.get("daño_edificio", 0)))
-			jugadores.agregar_ayni(jugador, -int(datos_poder.get("ayni_penalizacion", 0)), int(datos_economia.get("ayni", {}).get("maximo", 100)))
-		"chaska":
+					entidades.vida[i] = max(0, entidades.vida[i] - int(datos_poder.get("dano_edificios", 0)))
+			# SistemaPoderes.intentar_usar() ya bajo el ayni por ser
+			# "ofensivo" (game/data/poderes_mvp.json).
+		"camino_de_estrellas":
 			for i in range(entidades.cantidad()):
 				if entidades.dueño[i] == jugador and datos_unidades_por_codigo.has(entidades.tipo[i]):
-					SistemaCombate.aplicar_bono_velocidad(entidades, i, int(datos_poder.get("bono_velocidad_pct", 0)), int(datos_poder.get("duracion_ticks", 0)))
-			# El bono de vision (+4 m) es una ayuda de fog-of-war en
-			# render, no afecta la simulacion ni el hash: pendiente de
-			# conectar en game/render/ (docs/DECISIONES.md).
-
-## Baja los cooldowns de poderes de ambos jugadores un tick.
-func _avanzar_cooldowns_poderes() -> void:
-	for clave in _cooldown_poder.keys():
-		if _cooldown_poder[clave] > 0:
-			_cooldown_poder[clave] -= 1
-
-func _nombre_de_codigo_poder(codigo: int) -> String:
-	match codigo:
-		1:
-			return "inti"
-		2:
-			return "apu"
-		3:
-			return "chaska"
-	return ""
+					SistemaCombate.aplicar_bono_velocidad(entidades, i, int(datos_poder.get("velocidad_pct", 0)), int(datos_poder.get("duracion_ticks", 0)))
+			# vision_extra_cm: fog-of-war, puramente de render.
 
 func _aplicar_gather(jugador: int, comando: Dictionary) -> void:
 	var id_nodo: int = int(comando.get("target", -1))
@@ -405,7 +380,8 @@ func _aplicar_build(jugador: int, comando: Dictionary) -> void:
 	var i_edificio_nuevo: int = entidades.indice_de(id_edificio)
 	entidades.radio_cm[i_edificio_nuevo] = int(datos_edificio.get("radio_cm", 0))
 	if dios_elegido_por_jugador.get(jugador, "") == "apu":
-		_aplicar_bono_vida_maxima(i_edificio_nuevo, int(datos_economia.get("pasivas", {}).get("apu_vida_maxima_edificio_pct", 0)))
+		var pct_apu: int = int(datos_economia.get("pasivas_dios_menor", {}).get("apu", {}).get("vida_edificios_pct", 0))
+		_aplicar_bono_vida_maxima(i_edificio_nuevo, pct_apu)
 
 	for id_unidad in comando.get("units", []):
 		var i: int = entidades.indice_de(id_unidad)
@@ -505,10 +481,7 @@ func _avanzar_produccion_y_edad() -> void:
 		var jugador_edificio: int = entidades.dueño[i_edificio]
 		var id_unidad_nueva: int = SistemaProduccion.avanzar(colas_produccion, id_edificio, entidades, jugador_edificio, entidades.x[i_edificio], entidades.y[i_edificio])
 		if id_unidad_nueva != -1 and dios_elegido_por_jugador.get(jugador_edificio, "") == "chaska":
-			var i_nueva: int = entidades.indice_de(id_unidad_nueva)
-			if entidades.tipo[i_nueva] == CODIGO_CHASQUI or entidades.tipo[i_nueva] == CODIGO_BOLEADOR:
-				var pct_vel: int = int(datos_economia.get("pasivas", {}).get("chaska_velocidad_pct", 0))
-				entidades.velocidad_cm_s[i_nueva] = (entidades.velocidad_cm_s[i_nueva] * (100 + pct_vel)) / 100
+			_aplicar_pasiva_velocidad_chaska(entidades.indice_de(id_unidad_nueva), datos_economia.get("pasivas_dios_menor", {}))
 
 ## Registra el dios menor elegido (docs/GDD.md "Eleccion al avanzar a la
 ## Edad Clasica") y aplica su pasiva a lo que el jugador ya tiene. Lo que
@@ -516,17 +489,25 @@ func _avanzar_produccion_y_edad() -> void:
 ## y el retorno de SistemaProduccion.avanzar en _avanzar_produccion_y_edad).
 func _elegir_dios(jugador: int, dios: String) -> void:
 	dios_elegido_por_jugador[jugador] = dios
-	var pasivas: Dictionary = datos_economia.get("pasivas", {})
+	var pasivas_dios_menor: Dictionary = datos_economia.get("pasivas_dios_menor", {})
 	if dios == "apu":
-		var pct: int = int(pasivas.get("apu_vida_maxima_edificio_pct", 0))
+		var pct: int = int(pasivas_dios_menor.get("apu", {}).get("vida_edificios_pct", 0))
 		for i in range(entidades.cantidad()):
 			if entidades.dueño[i] == jugador and datos_edificios_por_codigo.has(entidades.tipo[i]):
 				_aplicar_bono_vida_maxima(i, pct)
 	elif dios == "chaska":
-		var pct_vel: int = int(pasivas.get("chaska_velocidad_pct", 0))
 		for i in range(entidades.cantidad()):
-			if entidades.dueño[i] == jugador and (entidades.tipo[i] == CODIGO_CHASQUI or entidades.tipo[i] == CODIGO_BOLEADOR):
-				entidades.velocidad_cm_s[i] = (entidades.velocidad_cm_s[i] * (100 + pct_vel)) / 100
+			if entidades.dueño[i] == jugador:
+				_aplicar_pasiva_velocidad_chaska(i, pasivas_dios_menor)
+
+## docs/ESPECIFICACION_SIM.md: la pasiva de velocidad se combina en
+## bono_pasivo_velocidad_pct, nunca horneada en velocidad_cm_s (que debe
+## quedar como la base pura para el poder y la ralentizacion).
+func _aplicar_pasiva_velocidad_chaska(i: int, pasivas_dios_menor: Dictionary) -> void:
+	var id_unidad: String = str(datos_unidades_por_codigo.get(entidades.tipo[i], {}).get("id", ""))
+	var pct_por_tipo: Dictionary = pasivas_dios_menor.get("chaska", {}).get("velocidad_pct", {})
+	if pct_por_tipo.has(id_unidad):
+		entidades.bono_pasivo_velocidad_pct[i] = int(pct_por_tipo[id_unidad])
 
 ## Sube la vida maxima de un edificio en pct por ciento y su vida actual
 ## en la misma cantidad, sin pasar el nuevo maximo (docs/DECISIONES.md:
@@ -784,8 +765,9 @@ func _hash_estado() -> int:
 	h = HashFnv1a.con_entero(h, _huaca_neutral_contador_ayni)
 	for jugador in range(2):
 		h = HashFnv1a.con_entero(h, _codigo_de_nombre_dios(dios_elegido_por_jugador.get(jugador, "")))
-		for codigo_poder in range(1, 4):
+		for codigo_poder in [201, 202, 203]: # game/data/poderes_mvp.json
 			var clave: String = "%d:%d" % [jugador, codigo_poder]
-			h = HashFnv1a.con_entero(h, int(_cooldown_poder.get(clave, 0)))
-			h = HashFnv1a.con_entero(h, int(_primer_uso_usado.get(clave, false)))
+			var estado: Dictionary = estado_poderes.get(clave, {})
+			h = HashFnv1a.con_entero(h, int(estado.get("cooldown_restante", 0)))
+			h = HashFnv1a.con_entero(h, int(estado.get("usado_antes", false)))
 	return h

@@ -85,37 +85,6 @@
     "ayni_por_ciclo": 1,
     "indestructible": true
   },
-  "poderes": {
-    "inti": {
-      "codigo": 1,
-      "favor": 15,
-      "cooldown_ticks": 2700,
-      "duracion_revelacion_ticks": 75,
-      "curacion_vida": 30
-    },
-    "apu": {
-      "codigo": 2,
-      "favor": 20,
-      "cooldown_ticks": 3600,
-      "radio_cm": 600,
-      "ralentiza_pct": 40,
-      "ralentiza_ticks": 60,
-      "daño_edificio": 100,
-      "ayni_penalizacion": 5
-    },
-    "chaska": {
-      "codigo": 3,
-      "favor": 15,
-      "cooldown_ticks": 2700,
-      "bono_velocidad_pct": 25,
-      "bono_vision_cm": 400,
-      "duracion_ticks": 180
-    }
-  },
-  "pasivas": {
-    "apu_vida_maxima_edificio_pct": 15,
-    "chaska_velocidad_pct": 10
-  },
   "avance_edad_clasica": {
     "costo": {
       "comida": 400

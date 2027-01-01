@@ -119,7 +119,8 @@ func _crear_partida() -> void:
 	var datos_unidades: Array = CargadorDatos.cargar_archivo("res://data/unidades_mvp.json")["datos"]["unidades"]
 	var datos_edificios: Array = CargadorDatos.cargar_archivo("res://data/edificios_mvp.json")["datos"]["edificios"]
 	var datos_economia: Dictionary = CargadorDatos.cargar_archivo("res://data/economia_mvp.json")["datos"]
-	gestor = GestorPartida.new(SEMILLA_PARTIDA, datos_mapa, datos_unidades, datos_edificios, datos_economia)
+	var datos_poderes: Array = CargadorDatos.cargar_archivo("res://data/poderes_mvp.json")["datos"]["poderes"]
+	gestor = GestorPartida.new(SEMILLA_PARTIDA, datos_mapa, datos_unidades, datos_edificios, datos_economia, datos_poderes)
 	gestor.poblar_recursos_del_mapa(datos_mapa)
 
 	for datos_unidad in datos_unidades:
