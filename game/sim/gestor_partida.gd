@@ -103,6 +103,16 @@ func poblacion_usada_de(jugador: int) -> int:
 		total += int(datos_unidad.get("poblacion", 0))
 	return total
 
+## Modo economico/de combate actual de una unidad (MODO_*), para que un
+## jugador IA (game/sim/ia_simple.gd) sepa si esta libre o ya ocupada sin
+## tocar el Dictionary interno.
+func modo_de(id_unidad: int) -> int:
+	return _modo_unidad.get(id_unidad, MODO_NINGUNO)
+
+## Posicion en cm de un nodo de recursos, o Vector2i(-1, -1) si no existe.
+func posicion_de_nodo(id_nodo: int) -> Vector2i:
+	return _posicion_nodo.get(id_nodo, Vector2i(-1, -1))
+
 ## Datos de balance (game/data/unidades_mvp.json o edificios_mvp.json) de
 ## un tipo de entidad, para que la interfaz pueda mostrar nombre/vida/etc.
 ## sin duplicar los JSON.
