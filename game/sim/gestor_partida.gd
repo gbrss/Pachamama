@@ -248,7 +248,7 @@ func _aplicar_gather(jugador: int, comando: Dictionary) -> void:
 		entidades.fijar_destino(id_unidad, pos.x, pos.y)
 
 func _aplicar_build(jugador: int, comando: Dictionary) -> void:
-	var tipo_edificio: int = int(comando.get("tipo_edificio", -1))
+	var tipo_edificio: int = int(comando.get("building", -1))
 	var datos_edificio: Dictionary = datos_edificios_por_codigo.get(tipo_edificio, {})
 	if datos_edificio.is_empty() or not datos_edificio.get("construible", true):
 		return
@@ -275,7 +275,7 @@ func _aplicar_train(jugador: int, comando: Dictionary) -> void:
 	if i_edificio == -1 or entidades.dueño[i_edificio] != jugador or not entidades.construccion_terminada(i_edificio):
 		return
 	var datos_edificio: Dictionary = datos_de_tipo(entidades.tipo[i_edificio])
-	var codigo_unidad: int = int(comando.get("unidad_codigo", -1))
+	var codigo_unidad: int = int(comando.get("unit", -1))
 	var datos_unidad: Dictionary = datos_unidades_por_codigo.get(codigo_unidad, {})
 	if datos_unidad.is_empty():
 		return
@@ -294,7 +294,9 @@ func _aplicar_research_age(jugador: int, comando: Dictionary) -> void:
 	var datos_avance: Dictionary = datos_economia.get("avance_edad_clasica", {})
 	if datos_avance.is_empty():
 		return
-	var dios_elegido: String = str(comando.get("dios_elegido", ""))
+	var dios_elegido: String = _nombre_de_codigo_dios(int(comando.get("god", -1)))
+	if dios_elegido.is_empty():
+		return
 	var proceso: Dictionary = SistemaAvanceEdad.iniciar(jugadores, jugador, int(datos_avance["costo"]["comida"]) * 1000, int(datos_avance["tiempo_ticks"]), tiene_huaca, dios_elegido)
 	if proceso.get("ok", false):
 		_procesos_avance_edad[jugador] = proceso
@@ -425,6 +427,16 @@ func _llego(i: int, objetivo_x: int, objetivo_y: int) -> bool:
 	var dx: int = entidades.x[i] - objetivo_x
 	var dy: int = entidades.y[i] - objetivo_y
 	return dx * dx + dy * dy <= RADIO_LLEGADA_ECONOMIA_CM * RADIO_LLEGADA_ECONOMIA_CM
+
+## docs/PROTOCOLO_RED.md: "RESEARCH_AGE: god (1 Apu, 2 Chaska)". Nombres
+## del glosario del GDD (CLAUDE.md): "apu, chaska".
+func _nombre_de_codigo_dios(codigo: int) -> String:
+	match codigo:
+		1:
+			return "apu"
+		2:
+			return "chaska"
+	return ""
 
 func _nombre_de_codigo_recurso(codigo: int) -> String:
 	match codigo:

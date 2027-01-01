@@ -119,9 +119,9 @@ func _test_economia_conectada() -> void:
 
 	var comandos: Array = [
 		{"player": 0, "seq": 0, "type": Comandos.GATHER, "units": [id_aldeano_recolector], "target": id_nodo},
-		{"player": 0, "seq": 1, "type": Comandos.BUILD, "units": [id_aldeano_constructor], "tipo_edificio": CODIGO_WASI, "x": 4600, "y": 3600},
-		{"player": 0, "seq": 2, "type": Comandos.TRAIN, "building": id_centro, "unidad_codigo": CODIGO_ALDEANO},
-		{"player": 0, "seq": 3, "type": Comandos.RESEARCH_AGE, "dios_elegido": "illapa"},
+		{"player": 0, "seq": 1, "type": Comandos.BUILD, "units": [id_aldeano_constructor], "building": CODIGO_WASI, "x": 4600, "y": 3600},
+		{"player": 0, "seq": 2, "type": Comandos.TRAIN, "building": id_centro, "unit": CODIGO_ALDEANO},
+		{"player": 0, "seq": 3, "type": Comandos.RESEARCH_AGE, "god": 1},
 		{"player": 0, "seq": 4, "type": Comandos.OFFER, "units": [id_aldeano_ofrendante], "target": id_huaca},
 	]
 

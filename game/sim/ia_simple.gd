@@ -170,7 +170,7 @@ func _ordenar_construccion(comandos: Array, aldeanos_libres: Array, tipo_edifici
 	var id_aldeano: int = aldeanos_libres[0]
 	aldeanos_libres.remove_at(0)
 	_agregar(comandos, {
-		"type": Comandos.BUILD, "units": [id_aldeano], "tipo_edificio": tipo_edificio,
+		"type": Comandos.BUILD, "units": [id_aldeano], "building": tipo_edificio,
 		"x": posicion.x, "y": posicion.y,
 	})
 
@@ -192,7 +192,7 @@ func _ofrendar(gestor: GestorPartida, comandos: Array, aldeanos_libres: Array) -
 ## con Cuartel, lanceros hasta su propio objetivo.
 func _entrenar(gestor: GestorPartida, comandos: Array, id_centro: int) -> void:
 	if _contar_propio(gestor, CODIGO_ALDEANO) < OBJETIVO_ALDEANOS:
-		_agregar(comandos, {"type": Comandos.TRAIN, "building": id_centro, "unidad_codigo": CODIGO_ALDEANO})
+		_agregar(comandos, {"type": Comandos.TRAIN, "building": id_centro, "unit": CODIGO_ALDEANO})
 
 	if gestor.jugadores.edad[jugador] != Jugadores.EDAD_CLASICA:
 		return
@@ -201,7 +201,7 @@ func _entrenar(gestor: GestorPartida, comandos: Array, id_centro: int) -> void:
 	var id_cuartel: int = _buscar_propio(gestor, CODIGO_CUARTEL)
 	if id_cuartel == -1 or not gestor.entidades.construccion_terminada(gestor.entidades.indice_de(id_cuartel)):
 		return
-	_agregar(comandos, {"type": Comandos.TRAIN, "building": id_cuartel, "unidad_codigo": CODIGO_LANCERO})
+	_agregar(comandos, {"type": Comandos.TRAIN, "building": id_cuartel, "unit": CODIGO_LANCERO})
 
 ## Investiga la Edad Clasica una sola vez que hay Huaca propia terminada y
 ## alcanza la comida (GestorPartida ignora el comando si ya hay un avance
@@ -217,7 +217,7 @@ func _avanzar_edad(gestor: GestorPartida, comandos: Array) -> void:
 		return
 	if gestor.jugadores.saldo(jugador, Jugadores.COMIDA) < int(datos_avance["costo"]["comida"]) * 1000:
 		return
-	_agregar(comandos, {"type": Comandos.RESEARCH_AGE, "dios_elegido": "illapa"})
+	_agregar(comandos, {"type": Comandos.RESEARCH_AGE, "god": 1})
 
 ## Cuando hay suficientes lanceros libres, los manda todos juntos contra
 ## el Centro del Ayllu rival. Sin reaccionar a amenazas ni elegir otro
