@@ -109,34 +109,54 @@ func _crear_terreno() -> void:
 	base.material_override = _material_sin_brillo(VERDE_ANDEN)
 	add_child(base)
 
-	# Caminos de tierra alrededor de las dos bases.
+	# Caminos, orillas y cerros de oro son el mismo disco chato repetido
+	# muchas veces con distinto radio y color: un solo MultiMesh por color
+	# (tarea 27 del M4, presupuesto de draw calls), en vez de un
+	# MeshInstance3D por parche como antes.
+	var parches_ocre: Array = []
 	for base_m in [Vector2(36, 36), Vector2(156, 156)]:
-		_agregar_parche(base_m, 8.0, OCRE, "CaminoBase")
+		parches_ocre.append([base_m, 8.0])
 
-	# Orillas de arena/piedra junto al rio (franja a lo largo de la diagonal).
+	var parches_piedra: Array = []
 	var n: int = 24
 	for i in range(n + 1):
 		var t: float = float(i) / float(n)
 		var x: float = lerp(0.0, TAMANO_MAPA_M, t)
 		var y: float = TAMANO_MAPA_M - x
-		_agregar_parche(Vector2(x, y), 10.0, PIEDRA, "Orilla%d" % i)
-
-	# Roca en los cerros de oro (clusters veta_oro de game/data/mapa_valle_andino.json).
+		parches_piedra.append([Vector2(x, y), 10.0])
 	for centro_m in [Vector2(54, 46), Vector2(138, 146), Vector2(44, 116), Vector2(148, 76), Vector2(88, 104), Vector2(104, 88)]:
-		_agregar_parche(centro_m, 7.0, PIEDRA, "CerroDeOro")
+		parches_piedra.append([centro_m, 7.0])
 
-func _agregar_parche(centro_m: Vector2, radio_m: float, color: Color, nombre: String) -> void:
-	var parche := MeshInstance3D.new()
-	parche.name = nombre
+	_crear_multimesh_parches(parches_ocre, OCRE, "CaminosDeBase")
+	_crear_multimesh_parches(parches_piedra, PIEDRA, "OrillasYCerros")
+
+## Disco unitario (radio 1) escalado por instancia al radio real de cada
+## parche: un CylinderMesh compartido + MultiMesh, un solo draw call para
+## todos los parches de un mismo color.
+func _crear_multimesh_parches(parches: Array, color: Color, nombre: String) -> void:
+	if parches.is_empty():
+		return
 	var malla := CylinderMesh.new()
-	malla.top_radius = radio_m
-	malla.bottom_radius = radio_m
+	malla.top_radius = 1.0
+	malla.bottom_radius = 1.0
 	malla.height = 0.05
 	malla.radial_segments = 16
-	parche.mesh = malla
-	parche.material_override = _material_sin_brillo(color)
-	parche.position = mapa_a_mundo(centro_m.x, centro_m.y, 0.03)
-	add_child(parche)
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = malla
+	multimesh.instance_count = parches.size()
+	for i in range(parches.size()):
+		var centro_m: Vector2 = parches[i][0]
+		var radio_m: float = parches[i][1]
+		var t := Transform3D(Basis().scaled(Vector3(radio_m, 1.0, radio_m)), mapa_a_mundo(centro_m.x, centro_m.y, 0.03))
+		multimesh.set_instance_transform(i, t)
+
+	var instancia := MultiMeshInstance3D.new()
+	instancia.name = nombre
+	instancia.multimesh = multimesh
+	instancia.material_override = _material_sin_brillo(color)
+	add_child(instancia)
 
 ## Rio turquesa diagonal (x + y = 192, 8 m de ancho) con la isla central y
 ## los dos puentes de piedra, segun docs/MAPA_VALLE_ANDINO.md.
@@ -185,31 +205,56 @@ func _agregar_puente_o_isla(centro_m: Vector2, radio_m: float, nombre: String) -
 
 ## Andenes decorativos en las esquinas del mapa (terrazas de piedra, no
 ## bloquean): docs/DIRECCION_ARTE.md.
+## Las 12 terrazas (4 esquinas x 3 anillos) son el mismo tronco de cono,
+## solo con otro radio/alto/color: un MultiMesh con color por instancia
+## (tarea 27 del M4) en vez de 12 MeshInstance3D.
 func _crear_andenes_decorativos() -> void:
 	var esquinas: Array = [Vector2(10, 10), Vector2(182, 182), Vector2(10, 182), Vector2(182, 10)]
+	var malla := CylinderMesh.new()
+	malla.top_radius = 1.0
+	malla.bottom_radius = 1.0 + 0.6 / 6.0 # proporcion del anillo base (radio 6, borde +0.6)
+	malla.height = 1.0
+	malla.radial_segments = 12
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.mesh = malla
+	multimesh.instance_count = esquinas.size() * 3
+	var indice: int = 0
 	for esquina in esquinas:
 		for anillo in range(3):
-			var terraza := MeshInstance3D.new()
-			terraza.name = "AndenDecorativo"
-			var malla := CylinderMesh.new()
 			var radio: float = 6.0 + anillo * 2.5
-			malla.top_radius = radio
-			malla.bottom_radius = radio + 0.6
-			malla.height = 0.4 + anillo * 0.35
-			malla.radial_segments = 12
-			terraza.mesh = malla
-			terraza.material_override = _material_sin_brillo(PIEDRA.lerp(VERDE_OSCURO, 0.15 * anillo))
-			terraza.position = mapa_a_mundo(esquina.x, esquina.y, (0.4 + anillo * 0.35) / 2.0)
-			add_child(terraza)
+			var altura: float = 0.4 + anillo * 0.35
+			var t := Transform3D(Basis().scaled(Vector3(radio, altura, radio)), mapa_a_mundo(esquina.x, esquina.y, altura / 2.0))
+			multimesh.set_instance_transform(indice, t)
+			multimesh.set_instance_color(indice, PIEDRA.lerp(VERDE_OSCURO, 0.15 * anillo))
+			indice += 1
+
+	var instancia := MultiMeshInstance3D.new()
+	instancia.name = "AndenesDecorativos"
+	instancia.multimesh = multimesh
+	var material := _material_sin_brillo(Color.WHITE)
+	material.vertex_color_use_as_albedo = true
+	instancia.material_override = material
+	add_child(instancia)
 
 ## Cordillera nevada de fondo, fuera del area jugable: no bloquea ni se
 ## puede construir ahi (docs/DIRECCION_ARTE.md).
+## 28 conos de nieve, cada uno con su propio radio/alto/rotacion: un solo
+## MultiMesh (tarea 27 del M4) en vez de 28 MeshInstance3D.
 func _crear_montañas_de_fondo() -> void:
-	var contenedor := Node3D.new()
-	contenedor.name = "MontañasDeFondo"
-	add_child(contenedor)
-	var material_nieve := _material_sin_brillo(Color(0.92, 0.94, 0.97))
+	var malla := CylinderMesh.new()
+	malla.top_radius = 0.0
+	malla.bottom_radius = 1.0
+	malla.height = 1.0
+	malla.radial_segments = 6
+
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = malla
 	var cantidad: int = 28
+	multimesh.instance_count = cantidad
 	for i in range(cantidad):
 		var angulo: float = (float(i) / float(cantidad)) * TAU
 		# Bien lejos de cualquier posicion de camara (el mapa llega hasta
@@ -217,18 +262,16 @@ func _crear_montañas_de_fondo() -> void:
 		var distancia: float = 230.0 + _rng.randf_range(-10.0, 30.0)
 		var x: float = cos(angulo) * distancia
 		var z: float = sin(angulo) * distancia
-		var montaña := MeshInstance3D.new()
-		montaña.name = "Montaña%d" % i
-		var malla := CylinderMesh.new()
-		malla.top_radius = 0.0
-		malla.bottom_radius = _rng.randf_range(18.0, 32.0)
-		malla.height = _rng.randf_range(40.0, 75.0)
-		malla.radial_segments = 6
-		montaña.mesh = malla
-		montaña.material_override = material_nieve
-		montaña.position = Vector3(x, malla.height / 2.0, z)
-		montaña.rotation_degrees.y = _rng.randf_range(0.0, 360.0)
-		contenedor.add_child(montaña)
+		var radio: float = _rng.randf_range(18.0, 32.0)
+		var altura: float = _rng.randf_range(40.0, 75.0)
+		var basis := Basis().rotated(Vector3.UP, _rng.randf_range(0.0, TAU)).scaled(Vector3(radio, altura, radio))
+		multimesh.set_instance_transform(i, Transform3D(basis, Vector3(x, altura / 2.0, z)))
+
+	var instancia := MultiMeshInstance3D.new()
+	instancia.name = "MontañasDeFondo"
+	instancia.multimesh = multimesh
+	instancia.material_override = _material_sin_brillo(Color(0.92, 0.94, 0.97))
+	add_child(instancia)
 
 ## Bosque de queuñas y rocas con MultiMesh (docs/DIRECCION_ARTE.md regla
 ## de rendimiento: "vegetacion, rocas y props repetidos van con
@@ -344,50 +387,57 @@ func _ubicar_camaras() -> void:
 ## Ayllu, dos Wasi, Colca elevada, andenes con cultivos, Huaca con
 ## ofrendas, estandartes azules, cercas, canastos, dos llamas, tres
 ## aldeanos recolectando papas y un chasqui corriendo.
+## Todo colgado de un solo nodo "BaseDeEjemplo" (tarea 27 del M4): asi
+## escena_partida.gd puede sacarla igual que saca las camaras cuando reusa
+## este entorno para jugar de verdad, sin que esta base de attrezzo quede
+## flotando encima de la partida real.
 func _crear_base_de_ejemplo() -> void:
 	const AZUL_JUGADOR_0 := Color(0x1E / 255.0, 0x6F / 255.0, 0xD9 / 255.0)
+	var contenedor := Node3D.new()
+	contenedor.name = "BaseDeEjemplo"
+	add_child(contenedor)
 
-	_agregar_edificio("centro_ayllu", Vector2(36, 36), AZUL_JUGADOR_0)
-	_agregar_edificio("wasi", Vector2(28, 32), AZUL_JUGADOR_0, 20.0)
-	_agregar_edificio("wasi", Vector2(30, 44), AZUL_JUGADOR_0, -35.0)
-	_agregar_edificio("colca", Vector2(50, 30), AZUL_JUGADOR_0)
-	_agregar_edificio("anden", Vector2(24, 40), AZUL_JUGADOR_0)
-	_agregar_edificio("huaca", Vector2(50, 46), AZUL_JUGADOR_0)
+	_agregar_edificio(contenedor, "centro_ayllu", Vector2(36, 36), AZUL_JUGADOR_0)
+	_agregar_edificio(contenedor, "wasi", Vector2(28, 32), AZUL_JUGADOR_0, 20.0)
+	_agregar_edificio(contenedor, "wasi", Vector2(30, 44), AZUL_JUGADOR_0, -35.0)
+	_agregar_edificio(contenedor, "colca", Vector2(50, 30), AZUL_JUGADOR_0)
+	_agregar_edificio(contenedor, "anden", Vector2(24, 40), AZUL_JUGADOR_0)
+	_agregar_edificio(contenedor, "huaca", Vector2(50, 46), AZUL_JUGADOR_0)
 
 	for punto in [Vector2(32, 28), Vector2(40, 28), Vector2(34, 46)]:
 		var cerca: Node3D = ModelosPlaceholder.crear_cerca(2.0)
 		cerca.position = mapa_a_mundo(punto.x, punto.y)
 		cerca.rotation_degrees.y = _rng.randf_range(0.0, 360.0)
-		add_child(cerca)
+		contenedor.add_child(cerca)
 
 	for punto in [Vector2(37, 33), Vector2(39, 34)]:
 		var canasto: Node3D = ModelosPlaceholder.crear_canasto()
 		canasto.position = mapa_a_mundo(punto.x, punto.y)
-		add_child(canasto)
+		contenedor.add_child(canasto)
 
 	for punto in [Vector2(41, 38), Vector2(33, 39)]:
 		var llama: Node3D = ModelosPlaceholder.crear_llama()
 		llama.position = mapa_a_mundo(punto.x, punto.y)
 		llama.rotation_degrees.y = _rng.randf_range(0.0, 360.0)
-		add_child(llama)
+		contenedor.add_child(llama)
 
 	# Tres aldeanos "recolectando" cerca de un cultivo, con su anillo de
 	# seleccion, y un chasqui en postura de corredor cerca de la base.
 	for punto in [Vector2(24, 38), Vector2(24, 41), Vector2(26, 43)]:
 		var aldeano: Node3D = ModelosPlaceholder.crear_unidad("aldeano", AZUL_JUGADOR_0)
 		aldeano.position = mapa_a_mundo(punto.x, punto.y)
-		add_child(aldeano)
+		contenedor.add_child(aldeano)
 
 	var chasqui: Node3D = ModelosPlaceholder.crear_unidad("chasqui", AZUL_JUGADOR_0)
 	chasqui.position = mapa_a_mundo(50, 40)
 	chasqui.rotation_degrees.y = -60.0
-	add_child(chasqui)
+	contenedor.add_child(chasqui)
 
-func _agregar_edificio(tipo_id: String, centro_m: Vector2, color_equipo: Color, rotacion_y_grados: float = 0.0) -> void:
+func _agregar_edificio(contenedor: Node3D, tipo_id: String, centro_m: Vector2, color_equipo: Color, rotacion_y_grados: float = 0.0) -> void:
 	var edificio: Node3D = ModelosPlaceholder.crear_edificio(tipo_id, color_equipo)
 	edificio.position = mapa_a_mundo(centro_m.x, centro_m.y)
 	edificio.rotation_degrees.y = rotacion_y_grados
-	add_child(edificio)
+	contenedor.add_child(edificio)
 
 func _agregar_camara(nombre: String, objetivo_m: Vector2, altura_m: float) -> void:
 	const INCLINACION_GRADOS: float = 50.0

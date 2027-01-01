@@ -79,6 +79,43 @@ static func crear_unidad(tipo_id: String, color_equipo: Color, radio_cm: int = 3
 		_anillo_de_seleccion(raiz, radio_cm, color_equipo)
 	return raiz
 
+## Funde las partes de crear_unidad() en una sola malla con el color de
+## cada parte horneado por vertice (tarea 27 del M4: "MultiMesh... y
+## presupuesto de draw calls"). 200 unidades con 2 a 5 MeshInstance3D cada
+## una pasan de largo el presupuesto de 100 draw calls; una unidad
+## fusionada es un solo surface, y units_batch.gd (game/render/) agrupa
+## muchas unidades iguales (mismo tipo y equipo) en un solo
+## MultiMeshInstance3D. El resultado se ve identico a crear_unidad(): es
+## literalmente la misma geometria, solo horneada a un Mesh en vez de
+## quedar como nodos.
+static func crear_malla_fusionada(tipo_id: String, color_equipo: Color) -> ArrayMesh:
+	var temporal: Node3D = crear_unidad(tipo_id, color_equipo, 35, false)
+	var hoja := SurfaceTool.new()
+	hoja.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_fusionar_nodo(temporal, Transform3D.IDENTITY, hoja)
+	temporal.free()
+	return hoja.commit()
+
+static func _fusionar_nodo(nodo: Node3D, transform_acumulado: Transform3D, hoja: SurfaceTool) -> void:
+	var transform_local: Transform3D = transform_acumulado * nodo.transform
+	if nodo is MeshInstance3D and nodo.mesh != null:
+		var color: Color = Color.WHITE
+		if nodo.material_override is StandardMaterial3D:
+			color = nodo.material_override.albedo_color
+		var malla: Mesh = nodo.mesh
+		for superficie in range(malla.get_surface_count()):
+			var datos: Array = malla.surface_get_arrays(superficie)
+			var vertices: PackedVector3Array = datos[Mesh.ARRAY_VERTEX]
+			var normales: PackedVector3Array = datos[Mesh.ARRAY_NORMAL]
+			var indices: PackedInt32Array = datos[Mesh.ARRAY_INDEX]
+			for indice in indices:
+				hoja.set_color(color)
+				hoja.set_normal(transform_local.basis * normales[indice])
+				hoja.add_vertex(transform_local * vertices[indice])
+	for hijo in nodo.get_children():
+		if hijo is Node3D:
+			_fusionar_nodo(hijo, transform_local, hoja)
+
 static func _cuerpo_humanoide(raiz: Node3D, alto_m: float, color_equipo: Color, delgado: bool, ancho_extra: float = 1.0) -> void:
 	var alto_cabeza: float = alto_m / 5.0
 	var alto_cuerpo: float = alto_m - alto_cabeza

@@ -56,8 +56,8 @@ func _initialize() -> void:
 		print("FALLO: no se encontro un aldeano del jugador 0")
 		quit(1)
 		return
-	var nodo_aldeano: Node3D = escena._nodos_por_id[id_aldeano]
-	var posicion_px: Vector2 = escena.camara.unproject_position(nodo_aldeano.position)
+	var punto_aldeano_m: Vector2 = Vector2(escena.gestor.entidades.x[i_aldeano], escena.gestor.entidades.y[i_aldeano]) / 100.0
+	var posicion_px: Vector2 = escena.camara.unproject_position(escena.mapa_a_mundo(punto_aldeano_m.x, punto_aldeano_m.y))
 
 	# Toque corto sobre el aldeano: lo selecciona.
 	_tocar(escena, 0, posicion_px, true)

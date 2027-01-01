@@ -42,8 +42,13 @@ var _tiempo_acumulado_s: float = 0.0
 var _comandos_por_tick_futuro: Dictionary = {} # tick:int -> Array[Dictionary]
 var _siguiente_seq: int = 0
 
-var _nodos_por_id: Dictionary = {} # id de entidad -> Node3D
+var _nodos_por_id: Dictionary = {} # id de entidad -> Node3D (solo edificios: tarea 27, las unidades van por LoteUnidades)
 var _seleccion: Array = [] # ids de entidad del jugador 0 seleccionadas
+
+## --- Lote de unidades (tarea 27 del M4): ver game/render/lote_unidades.gd.
+var _lote_unidades: LoteUnidades
+var _tipo_id_por_codigo_unidad: Dictionary = {} # codigo:int -> id de texto, solo unidades
+var _colores_por_jugador: Dictionary = {}
 
 var _arrastrando: bool = false
 var _inicio_arrastre_px: Vector2 = Vector2.ZERO
@@ -71,6 +76,7 @@ func _ready() -> void:
 	_crear_partida()
 	_crear_camara()
 	_crear_base_inicial()
+	_lote_unidades = LoteUnidades.new(self)
 	_crear_hud()
 	_crear_niebla_de_guerra()
 
@@ -78,13 +84,15 @@ func _crear_entorno_base() -> void:
 	var entorno_base := preload("res://render/escena_comparacion.tscn").instantiate()
 	# Reusa el entorno del Valle Andino de la tarea 15 (terreno, rio,
 	# montañas, vegetacion); sus camaras y su base de ejemplo no sirven
-	# aca, asi que se sacan antes de agregarlo.
-	for nombre_a_sacar in ["CamaraBase", "CamaraCombate", "CamaraMovil"]:
+	# aca. OJO (tarea 27 del M4): esos nodos los crea _ready() de
+	# escena_comparacion.gd, que no corre hasta que el nodo entra al
+	# arbol con add_child(), asi que hay que sacarlos DESPUES, no antes.
+	add_child(entorno_base)
+	for nombre_a_sacar in ["CamaraBase", "CamaraCombate", "CamaraMovil", "BaseDeEjemplo"]:
 		var nodo: Node = entorno_base.get_node_or_null(nombre_a_sacar)
 		if nodo:
 			entorno_base.remove_child(nodo)
 			nodo.queue_free()
-	add_child(entorno_base)
 
 func _crear_partida() -> void:
 	var datos_mapa: Dictionary = CargadorDatos.cargar_archivo("res://data/mapa_valle_andino.json")["datos"]
@@ -93,6 +101,9 @@ func _crear_partida() -> void:
 	var datos_economia: Dictionary = CargadorDatos.cargar_archivo("res://data/economia_mvp.json")["datos"]
 	gestor = GestorPartida.new(SEMILLA_PARTIDA, datos_mapa, datos_unidades, datos_edificios, datos_economia)
 	gestor.poblar_recursos_del_mapa(datos_mapa)
+
+	for datos_unidad in datos_unidades:
+		_tipo_id_por_codigo_unidad[int(datos_unidad["codigo"])] = str(datos_unidad["id"])
 
 	_datos_ayni = datos_economia["ayni"]
 	var inicio: Dictionary = datos_economia["inicio"]
@@ -123,22 +134,27 @@ static func mundo_a_mapa(posicion: Vector3) -> Vector2:
 ## lanceros, en esquinas opuestas del mapa (docs/MAPA_VALLE_ANDINO.md). El
 ## jugador 1 jamas recibe ordenes: es el "rival quieto" de la aceptacion.
 func _crear_base_inicial() -> void:
+	_colores_por_jugador = {0: AZUL_JUGADOR_0, 1: ROJO_JUGADOR_1}
 	_fundar_base(0, Vector2(36, 36), AZUL_JUGADOR_0)
 	_fundar_base(1, Vector2(156, 156), ROJO_JUGADOR_1)
 
+## Solo funda el edificio con un nodo propio (hay pocos: no hace falta
+## lote). Las unidades NO se registran aca: LoteUnidades las toma
+## directo de gestor.entidades cada cuadro, sin necesitar que nadie las
+## "cree" del lado del render (tarea 27 del M4).
 func _fundar_base(jugador: int, centro_m: Vector2, color_equipo: Color) -> void:
 	var x_cm: int = int(centro_m.x * 100)
 	var y_cm: int = int(centro_m.y * 100)
 	_registrar_entidad(gestor.crear_edificio_terminado(CODIGO_CENTRO_AYLLU, jugador, x_cm, y_cm), "centro_ayllu", color_equipo, centro_m)
 	for offset in [Vector2(-6, 4), Vector2(-4, 6), Vector2(-6, 7)]:
 		var punto: Vector2 = centro_m + offset
-		_registrar_entidad(gestor.crear_unidad(CODIGO_ALDEANO, jugador, int(punto.x * 100), int(punto.y * 100)), "aldeano", color_equipo, punto)
+		gestor.crear_unidad(CODIGO_ALDEANO, jugador, int(punto.x * 100), int(punto.y * 100))
 	for offset in [Vector2(5, -4), Vector2(6, -6)]:
 		var punto: Vector2 = centro_m + offset
-		_registrar_entidad(gestor.crear_unidad(CODIGO_LANCERO, jugador, int(punto.x * 100), int(punto.y * 100)), "lancero", color_equipo, punto)
+		gestor.crear_unidad(CODIGO_LANCERO, jugador, int(punto.x * 100), int(punto.y * 100))
 
 func _registrar_entidad(id_entidad: int, tipo_id: String, color_equipo: Color, punto_m: Vector2) -> void:
-	var nodo: Node3D = ModelosPlaceholder.crear_unidad(tipo_id, color_equipo) if tipo_id != "centro_ayllu" else ModelosPlaceholder.crear_edificio(tipo_id, color_equipo)
+	var nodo: Node3D = ModelosPlaceholder.crear_edificio(tipo_id, color_equipo)
 	nodo.position = mapa_a_mundo(punto_m.x, punto_m.y)
 	var anillo: Node = nodo.get_node_or_null("AnilloDeSeleccion")
 	if anillo:
@@ -152,6 +168,24 @@ func _process(delta: float) -> void:
 	_sincronizar_nodos()
 	_actualizar_hud()
 	_actualizar_niebla_de_guerra()
+	_lote_unidades.actualizar(gestor, _tipo_id_por_codigo_unidad, _colores_por_jugador, _unidad_es_visible, mapa_a_mundo, _seleccion)
+
+## Propias: siempre visibles. Rivales: solo si estan dentro de algun
+## circulo de vision del jugador 0 ahora mismo (misma regla que la niebla
+## de guerra de la tarea 19, solo que aca decide si la unidad entra al
+## lote en vez de ocultar un nodo).
+func _unidad_es_visible(id_entidad: int, jugador: int) -> bool:
+	if jugador == 0:
+		return true
+	var i: int = gestor.entidades.indice_de(id_entidad)
+	if i == -1:
+		return false
+	for circulo in _circulos_de_vision_jugador_0():
+		var dx: float = gestor.entidades.x[i] - circulo.x
+		var dy: float = gestor.entidades.y[i] - circulo.y
+		if dx * dx + dy * dy <= circulo.z * circulo.z:
+			return true
+	return false
 
 func _panear_camara(delta: float) -> void:
 	var direccion := Vector2.ZERO
@@ -231,7 +265,11 @@ func _manejar_click(evento: InputEventMouseButton) -> void:
 		_ordenar_a_la_seleccion(evento.position)
 
 ## Seleccion por click (rectangulo de un solo punto) o por arrastre:
-## cualquier unidad propia cuya posicion en pantalla caiga adentro.
+## cualquier unidad propia cuya posicion en pantalla caiga adentro. La
+## posicion de pantalla sale directo de gestor.entidades (tarea 27: las
+## unidades ya no tienen un Node3D propio, ver LoteUnidades), asi que esto
+## funciona igual para una unidad recien creada que para una de la base
+## inicial.
 func _seleccionar_en_rectangulo(inicio_px: Vector2, fin_px: Vector2) -> void:
 	var rectangulo := Rect2(inicio_px, Vector2.ZERO).expand(fin_px).grow(4.0)
 	_seleccion.clear()
@@ -240,20 +278,9 @@ func _seleccionar_en_rectangulo(inicio_px: Vector2, fin_px: Vector2) -> void:
 			continue
 		if gestor.entidades.tipo[i] == CODIGO_CENTRO_AYLLU:
 			continue # los edificios no se seleccionan para dar ordenes de movimiento.
-		var id_entidad: int = gestor.entidades.id[i]
-		var nodo: Node3D = _nodos_por_id.get(id_entidad)
-		if nodo == null:
-			continue
-		var punto_pantalla: Vector2 = camara.unproject_position(nodo.position)
+		var punto_pantalla: Vector2 = camara.unproject_position(mapa_a_mundo(gestor.entidades.x[i] / 100.0, gestor.entidades.y[i] / 100.0))
 		if rectangulo.has_point(punto_pantalla):
-			_seleccion.append(id_entidad)
-	_actualizar_anillos_de_seleccion()
-
-func _actualizar_anillos_de_seleccion() -> void:
-	for id_entidad in _nodos_por_id.keys():
-		var anillo: Node = _nodos_por_id[id_entidad].get_node_or_null("AnilloDeSeleccion")
-		if anillo:
-			anillo.visible = _seleccion.has(id_entidad)
+			_seleccion.append(gestor.entidades.id[i])
 
 ## Click derecho: si cae sobre una unidad o edificio rival, ataca; si no,
 ## mueve. El clic contra el suelo se resuelve contra el plano y=0 (el
@@ -279,10 +306,10 @@ func _buscar_entidad_enemiga_en_pantalla(posicion_px: Vector2) -> int:
 	for i in range(gestor.entidades.cantidad()):
 		if gestor.entidades.dueño[i] == 0:
 			continue
-		var nodo: Node3D = _nodos_por_id.get(gestor.entidades.id[i])
-		if nodo == null:
-			continue
-		var distancia: float = camara.unproject_position(nodo.position).distance_to(posicion_px)
+		if not _unidad_es_visible(gestor.entidades.id[i], gestor.entidades.dueño[i]):
+			continue # oculto por la niebla de guerra: no se puede targetear lo que no se ve.
+		var punto_pantalla: Vector2 = camara.unproject_position(mapa_a_mundo(gestor.entidades.x[i] / 100.0, gestor.entidades.y[i] / 100.0))
+		var distancia: float = punto_pantalla.distance_to(posicion_px)
 		if distancia < mejor_distancia:
 			mejor_distancia = distancia
 			mejor_id = gestor.entidades.id[i]
@@ -371,7 +398,6 @@ func _resolver_toque(inicio_px: Vector2, fin_px: Vector2) -> void:
 	var id_propio: int = _buscar_entidad_propia_en_pantalla(fin_px)
 	if id_propio != -1:
 		_seleccion = [id_propio]
-		_actualizar_anillos_de_seleccion()
 		return
 	if _construccion_pendiente != -1:
 		_construir_en_toque(fin_px)
@@ -389,10 +415,8 @@ func _buscar_entidad_propia_en_pantalla(posicion_px: Vector2) -> int:
 	for i in range(gestor.entidades.cantidad()):
 		if gestor.entidades.dueño[i] != 0 or gestor.entidades.tipo[i] == CODIGO_CENTRO_AYLLU:
 			continue
-		var nodo: Node3D = _nodos_por_id.get(gestor.entidades.id[i])
-		if nodo == null:
-			continue
-		var distancia: float = camara.unproject_position(nodo.position).distance_to(posicion_px)
+		var punto_pantalla: Vector2 = camara.unproject_position(mapa_a_mundo(gestor.entidades.x[i] / 100.0, gestor.entidades.y[i] / 100.0))
+		var distancia: float = punto_pantalla.distance_to(posicion_px)
 		if distancia < mejor_distancia:
 			mejor_distancia = distancia
 			mejor_id = gestor.entidades.id[i]
@@ -431,11 +455,10 @@ func _al_soltar_boton_de_grupo(numero: int) -> void:
 func _recordar_grupo(numero: int) -> void:
 	var vivos: Array = []
 	for id_entidad in _grupos_control.get(numero, []):
-		if _nodos_por_id.has(id_entidad):
+		if gestor.entidades.indice_de(id_entidad) != -1:
 			vivos.append(id_entidad)
 	_grupos_control[numero] = vivos
 	_seleccion = vivos.duplicate()
-	_actualizar_anillos_de_seleccion()
 	if not vivos.is_empty():
 		_centrar_camara_en_seleccion()
 
