@@ -27,6 +27,12 @@ const MITAD_MAPA_M: float = 96.0
 const AZUL_JUGADOR_0 := Color(0x1E / 255.0, 0x6F / 255.0, 0xD9 / 255.0)
 const ROJO_JUGADOR_1 := Color(0xC9 / 255.0, 0x3A / 255.0, 0x32 / 255.0)
 
+## Si es true, _crear_hud() arma la interfaz movil (tarea 26 del M4) aunque
+## no se este corriendo en Android: para que una prueba headless pueda
+## ejercitarla sin un telefono de verdad. En un export real queda en false
+## y _es_movil() decide por la plataforma.
+var forzar_movil_para_prueba: bool = false
+
 var gestor: GestorPartida
 var camara: Camera3D
 var _indice_zoom: int = 1
@@ -42,12 +48,23 @@ var _seleccion: Array = [] # ids de entidad del jugador 0 seleccionadas
 var _arrastrando: bool = false
 var _inicio_arrastre_px: Vector2 = Vector2.ZERO
 
+## --- Estado de tacto (tarea 26 del M4): ver el bloque de controles
+## tactiles, mas abajo, para el porque de cada cosa.
+var _toques: Dictionary = {} # indice de dedo -> posicion en pantalla
+var _distancia_pellizco_anterior_px: float = 0.0
+var _construccion_pendiente: int = -1 # codigo de edificio elegido en el menu radial, -1 si ninguno
+var _grupos_control: Dictionary = {1: [], 2: [], 3: [], 4: []} # numero -> ids de entidad
+var _grupo_con_el_dedo_encima: int = -1
+
 var _datos_ayni: Dictionary = {}
 var _etiqueta_recursos: Label
 var _etiqueta_edad_ayni: Label
 var _etiqueta_seleccion: Label
 var _minimapa: Minimapa
 var _boton_poder: Button
+var _barra_ayni: ProgressBar
+var _boton_construir: Button
+var _menu_radial: MenuRadialConstruccion
 
 func _ready() -> void:
 	_crear_entorno_base()
@@ -191,6 +208,10 @@ func _unhandled_input(evento: InputEvent) -> void:
 		_manejar_click(evento)
 	elif evento is InputEventMouseMotion and _arrastrando:
 		pass # el rectangulo de arrastre se evalua al soltar el boton.
+	elif evento is InputEventScreenTouch:
+		_manejar_toque(evento)
+	elif evento is InputEventScreenDrag:
+		_manejar_arrastre_de_toque(evento)
 
 func _manejar_click(evento: InputEventMouseButton) -> void:
 	if evento.button_index == MOUSE_BUTTON_WHEEL_UP and evento.pressed:
@@ -277,6 +298,163 @@ func _click_a_mapa(posicion_px: Vector2) -> Vector2:
 	punto_m.y = clampf(punto_m.y, 0.0, 192.0)
 	return punto_m
 
+## --- Controles tactiles (tarea 26 del M4, docs/DIRECCION_ARTE.md "Celular,
+## horizontal"). La pantalla tactil no tiene clic derecho: un solo dedo
+## selecciona con un toque corto o con un arrastre (igual que el mouse, pero
+## con un umbral para distinguir "toque" de "arrastre": un click de mouse es
+## siempre un rectangulo de radio chico, no hace falta distinguirlo ahi). Un
+## toque corto con algo ya seleccionado es la orden (mover o atacar), porque
+## no hay un segundo boton para eso. Dos dedos: arrastrar panea la camara,
+## pellizcar hace zoom (los mismos 3 niveles discretos que la rueda del
+## mouse, para no duplicar logica de camara).
+const RADIO_TOQUE_PROPIO_PX: float = 32.0 # mas grande que el clic de mouse: dedo gordo.
+const UMBRAL_TOQUE_VS_ARRASTRE_PX: float = 14.0
+const UMBRAL_PELLIZCO_PX: float = 24.0
+const METROS_POR_PIXEL_ARRASTRE: float = 0.08
+const DURACION_MANTENER_GRUPO_S: float = 0.45
+
+func _es_movil() -> bool:
+	return forzar_movil_para_prueba or OS.has_feature("mobile")
+
+func _manejar_toque(evento: InputEventScreenTouch) -> void:
+	if evento.pressed:
+		_toques[evento.index] = evento.position
+		if _toques.size() == 1:
+			_arrastrando = true
+			_inicio_arrastre_px = evento.position
+		else:
+			_arrastrando = false # dos dedos o mas: pasa a paneo/zoom.
+			_distancia_pellizco_anterior_px = _distancia_entre_toques()
+	else:
+		var posicion_final: Vector2 = evento.position
+		_toques.erase(evento.index)
+		if _toques.is_empty() and _arrastrando:
+			_arrastrando = false
+			_resolver_toque(_inicio_arrastre_px, posicion_final)
+
+func _manejar_arrastre_de_toque(evento: InputEventScreenDrag) -> void:
+	_toques[evento.index] = evento.position
+	if _toques.size() >= 2:
+		_panear_con_arrastre_de_dos_dedos(evento.relative)
+		_actualizar_pellizco()
+
+func _distancia_entre_toques() -> float:
+	var posiciones: Array = _toques.values()
+	if posiciones.size() < 2:
+		return 0.0
+	return posiciones[0].distance_to(posiciones[1])
+
+func _actualizar_pellizco() -> void:
+	var distancia: float = _distancia_entre_toques()
+	if distancia - _distancia_pellizco_anterior_px > UMBRAL_PELLIZCO_PX:
+		_indice_zoom = max(0, _indice_zoom - 1)
+		_posicionar_camara()
+		_distancia_pellizco_anterior_px = distancia
+	elif _distancia_pellizco_anterior_px - distancia > UMBRAL_PELLIZCO_PX:
+		_indice_zoom = min(ALTURAS_ZOOM.size() - 1, _indice_zoom + 1)
+		_posicionar_camara()
+		_distancia_pellizco_anterior_px = distancia
+
+func _panear_con_arrastre_de_dos_dedos(relativo_px: Vector2) -> void:
+	# El terreno "sigue" a los dedos, como en cualquier mapa tactil.
+	# Pantalla-y crece hacia abajo en Godot, pero "arriba de pantalla" es
+	# +y de mapa (norte fijo), asi que se invierte ese eje.
+	_objetivo_camara_m -= Vector2(relativo_px.x, -relativo_px.y) * METROS_POR_PIXEL_ARRASTRE
+	_objetivo_camara_m.x = clampf(_objetivo_camara_m.x, 0.0, 192.0)
+	_objetivo_camara_m.y = clampf(_objetivo_camara_m.y, 0.0, 192.0)
+	_posicionar_camara()
+
+func _resolver_toque(inicio_px: Vector2, fin_px: Vector2) -> void:
+	if inicio_px.distance_to(fin_px) > UMBRAL_TOQUE_VS_ARRASTRE_PX:
+		_seleccionar_en_rectangulo(inicio_px, fin_px)
+		return
+	var id_propio: int = _buscar_entidad_propia_en_pantalla(fin_px)
+	if id_propio != -1:
+		_seleccion = [id_propio]
+		_actualizar_anillos_de_seleccion()
+		return
+	if _construccion_pendiente != -1:
+		_construir_en_toque(fin_px)
+		return
+	if not _seleccion.is_empty():
+		_ordenar_a_la_seleccion(fin_px)
+
+## Igual que _buscar_entidad_enemiga_en_pantalla pero para las propias, con
+## un radio mas grande (dedo, no puntero fino) y sin contar edificios: igual
+## que en _seleccionar_en_rectangulo, los edificios no se seleccionan para
+## ordenes de movimiento.
+func _buscar_entidad_propia_en_pantalla(posicion_px: Vector2) -> int:
+	var mejor_id: int = -1
+	var mejor_distancia: float = RADIO_TOQUE_PROPIO_PX
+	for i in range(gestor.entidades.cantidad()):
+		if gestor.entidades.dueño[i] != 0 or gestor.entidades.tipo[i] == CODIGO_CENTRO_AYLLU:
+			continue
+		var nodo: Node3D = _nodos_por_id.get(gestor.entidades.id[i])
+		if nodo == null:
+			continue
+		var distancia: float = camara.unproject_position(nodo.position).distance_to(posicion_px)
+		if distancia < mejor_distancia:
+			mejor_distancia = distancia
+			mejor_id = gestor.entidades.id[i]
+	return mejor_id
+
+func _hay_aldeano_en_seleccion() -> bool:
+	for id_entidad in _seleccion:
+		var i: int = gestor.entidades.indice_de(id_entidad)
+		if i != -1 and gestor.entidades.tipo[i] == CODIGO_ALDEANO:
+			return true
+	return false
+
+func _construir_en_toque(posicion_px: Vector2) -> void:
+	var punto_m: Vector2 = _click_a_mapa(posicion_px)
+	var comando: Dictionary = {"type": Comandos.BUILD, "building": _construccion_pendiente, "x": int(punto_m.x * 100), "y": int(punto_m.y * 100), "units": _seleccion.duplicate()}
+	_encolar_comando(0, comando)
+	_construccion_pendiente = -1
+
+## Mantener presionado el boton de grupo asigna la seleccion actual;
+## soltarlo sin haber llegado a DURACION_MANTENER_GRUPO_S recuerda el grupo
+## (selecciona sus sobrevivientes y centra la camara), como en cualquier RTS.
+func _al_apretar_boton_de_grupo(numero: int) -> void:
+	_grupo_con_el_dedo_encima = numero
+	get_tree().create_timer(DURACION_MANTENER_GRUPO_S).timeout.connect(_al_cumplirse_mantener_grupo.bind(numero))
+
+func _al_cumplirse_mantener_grupo(numero: int) -> void:
+	if _grupo_con_el_dedo_encima == numero:
+		_grupos_control[numero] = _seleccion.duplicate()
+		_grupo_con_el_dedo_encima = -1
+
+func _al_soltar_boton_de_grupo(numero: int) -> void:
+	if _grupo_con_el_dedo_encima == numero:
+		_recordar_grupo(numero)
+	_grupo_con_el_dedo_encima = -1
+
+func _recordar_grupo(numero: int) -> void:
+	var vivos: Array = []
+	for id_entidad in _grupos_control.get(numero, []):
+		if _nodos_por_id.has(id_entidad):
+			vivos.append(id_entidad)
+	_grupos_control[numero] = vivos
+	_seleccion = vivos.duplicate()
+	_actualizar_anillos_de_seleccion()
+	if not vivos.is_empty():
+		_centrar_camara_en_seleccion()
+
+func _centrar_camara_en_seleccion() -> void:
+	var suma_m := Vector2.ZERO
+	var cantidad: int = 0
+	for id_entidad in _seleccion:
+		var i: int = gestor.entidades.indice_de(id_entidad)
+		if i == -1:
+			continue
+		suma_m += Vector2(gestor.entidades.x[i], gestor.entidades.y[i]) / 100.0
+		cantidad += 1
+	if cantidad == 0:
+		return
+	_objetivo_camara_m = suma_m / cantidad
+	_objetivo_camara_m.x = clampf(_objetivo_camara_m.x, 0.0, 192.0)
+	_objetivo_camara_m.y = clampf(_objetivo_camara_m.y, 0.0, 192.0)
+	_posicionar_camara()
+
 ## Encola un comando con el retraso de entrada de docs/ESPECIFICACION_SIM.md
 ## ("Input delay de 3 ticks"): una orden emitida en el tick T se ejecuta en
 ## T+3. Publico para que un test headless pueda ejercitar la cola sin un
@@ -314,6 +492,21 @@ func _panel_con_borde(color_fondo: Color) -> PanelContainer:
 	panel.add_theme_stylebox_override("panel", estilo)
 	return panel
 
+## Panel azul noche con borde dorado redondeado, para cualquier boton de la
+## interfaz (docs/DIRECCION_ARTE.md "Interfaz": "bordes dorados y de
+## bronce"). Antes solo lo tenia el boton de poder; la tarea 26 lo reusa
+## para todos los botones moviles.
+func _estilizar_boton(boton: Button, radio_px: int = 12) -> void:
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = AZUL_NOCHE
+	estilo.border_color = DORADO_BORDE
+	estilo.set_border_width_all(3)
+	estilo.set_corner_radius_all(radio_px)
+	boton.add_theme_stylebox_override("normal", estilo)
+	boton.add_theme_stylebox_override("hover", estilo)
+	boton.add_theme_stylebox_override("pressed", estilo)
+	boton.add_theme_color_override("font_color", CREMA_TEXTO)
+
 func _etiqueta(texto: String, tamaño: int = 16) -> Label:
 	var etiqueta := Label.new()
 	etiqueta.text = texto
@@ -324,7 +517,12 @@ func _etiqueta(texto: String, tamaño: int = 16) -> Label:
 func _crear_hud() -> void:
 	var capa := CanvasLayer.new()
 	add_child(capa)
+	if _es_movil():
+		_crear_hud_movil(capa)
+	else:
+		_crear_hud_pc(capa)
 
+func _crear_hud_pc(capa: CanvasLayer) -> void:
 	# Barra superior de 56 px: comida, madera, oro, favor, poblacion, edad y
 	# ayni con nombre de estado.
 	var barra_superior := _panel_con_borde(AZUL_NOCHE)
@@ -374,6 +572,137 @@ func _crear_hud() -> void:
 	_boton_poder.pressed.connect(_al_presionar_boton_de_poder)
 	capa.add_child(_boton_poder)
 
+## --- HUD movil (tarea 26 del M4, docs/DIRECCION_ARTE.md "Celular,
+## horizontal"): minimapa arriba a la izquierda, recursos arriba al centro,
+## ayni arriba a la derecha con barra de progreso, grupos 1 a 4 a la
+## izquierda, botones de accion grandes a la derecha, menu radial de
+## construccion al centro inferior y panel de seleccion compacto abajo a la
+## izquierda. Los botones de grupo y de accion usan la misma fuente de
+## entrada que los toques de mapa (Control ya entiende toques sin nada
+## especial de este lado).
+func _crear_hud_movil(capa: CanvasLayer) -> void:
+	var tam: Vector2 = get_viewport().get_visible_rect().size
+
+	_minimapa = Minimapa.new()
+	_minimapa.escena = self
+	_minimapa.custom_minimum_size = Vector2(180, 180)
+	_minimapa.position = Vector2(12, 12)
+	capa.add_child(_minimapa)
+
+	_etiqueta_recursos = _etiqueta("", 15)
+	_etiqueta_recursos.position = Vector2(tam.x / 2.0 - 220, 16)
+	capa.add_child(_etiqueta_recursos)
+
+	var columna_ayni := VBoxContainer.new()
+	columna_ayni.position = Vector2(tam.x - 220, 12)
+	columna_ayni.custom_minimum_size = Vector2(200, 0)
+	capa.add_child(columna_ayni)
+	_etiqueta_edad_ayni = _etiqueta("", 14)
+	columna_ayni.add_child(_etiqueta_edad_ayni)
+	_barra_ayni = ProgressBar.new()
+	_barra_ayni.min_value = float(_datos_ayni.get("minimo", 0))
+	_barra_ayni.max_value = float(_datos_ayni.get("maximo", 100))
+	_barra_ayni.show_percentage = false
+	_barra_ayni.custom_minimum_size = Vector2(200, 14)
+	var estilo_fondo_barra := StyleBoxFlat.new()
+	estilo_fondo_barra.bg_color = AZUL_NOCHE
+	estilo_fondo_barra.border_color = DORADO_BORDE
+	estilo_fondo_barra.set_border_width_all(2)
+	var estilo_relleno_barra := StyleBoxFlat.new()
+	estilo_relleno_barra.bg_color = DORADO_BORDE
+	_barra_ayni.add_theme_stylebox_override("background", estilo_fondo_barra)
+	_barra_ayni.add_theme_stylebox_override("fill", estilo_relleno_barra)
+	columna_ayni.add_child(_barra_ayni)
+
+	var columna_grupos := VBoxContainer.new()
+	columna_grupos.add_theme_constant_override("separation", 8)
+	columna_grupos.position = Vector2(12, tam.y / 2.0 - 160)
+	capa.add_child(columna_grupos)
+	for numero in range(1, 5):
+		var boton_grupo := Button.new()
+		boton_grupo.text = str(numero)
+		boton_grupo.custom_minimum_size = Vector2(64, 64)
+		_estilizar_boton(boton_grupo)
+		boton_grupo.button_down.connect(_al_apretar_boton_de_grupo.bind(numero))
+		boton_grupo.button_up.connect(_al_soltar_boton_de_grupo.bind(numero))
+		columna_grupos.add_child(boton_grupo)
+
+	var columna_acciones := VBoxContainer.new()
+	columna_acciones.add_theme_constant_override("separation", 12)
+	columna_acciones.position = Vector2(tam.x - 72 - 16, tam.y / 2.0 - 160)
+	capa.add_child(columna_acciones)
+	_boton_poder = Button.new()
+	_boton_poder.text = "Poder"
+	_boton_poder.custom_minimum_size = Vector2(72, 72)
+	_estilizar_boton(_boton_poder, 36)
+	_boton_poder.pressed.connect(_al_presionar_boton_de_poder)
+	columna_acciones.add_child(_boton_poder)
+	_boton_construir = Button.new()
+	_boton_construir.text = "Construir"
+	_boton_construir.custom_minimum_size = Vector2(72, 72)
+	_estilizar_boton(_boton_construir, 36)
+	_boton_construir.pressed.connect(_al_presionar_boton_construir)
+	columna_acciones.add_child(_boton_construir)
+	var boton_detener := Button.new()
+	boton_detener.text = "Detener"
+	boton_detener.custom_minimum_size = Vector2(72, 72)
+	_estilizar_boton(boton_detener, 36)
+	boton_detener.pressed.connect(_al_presionar_boton_detener)
+	columna_acciones.add_child(boton_detener)
+
+	_menu_radial = MenuRadialConstruccion.new()
+	_menu_radial.position = Vector2(tam.x / 2.0, tam.y - 150)
+	_menu_radial.boton_elegido.connect(_al_elegir_construccion)
+	_menu_radial.visible = false
+	capa.add_child(_menu_radial)
+
+	var panel_seleccion := _panel_con_borde(AZUL_NOCHE)
+	panel_seleccion.position = Vector2(12, tam.y - 96)
+	panel_seleccion.custom_minimum_size = Vector2(260, 80)
+	capa.add_child(panel_seleccion)
+	_etiqueta_seleccion = _etiqueta("Sin seleccion", 14)
+	panel_seleccion.add_child(_etiqueta_seleccion)
+
+func _al_presionar_boton_construir() -> void:
+	if not _hay_aldeano_en_seleccion():
+		return
+	var nombres_por_codigo: Dictionary = {}
+	for codigo in gestor.datos_edificios_por_codigo:
+		var datos: Dictionary = gestor.datos_edificios_por_codigo[codigo]
+		if datos.get("construible", false):
+			nombres_por_codigo[codigo] = str(datos.get("nombre", "?"))
+	_menu_radial.abrir(nombres_por_codigo)
+
+func _al_elegir_construccion(codigo: int) -> void:
+	_construccion_pendiente = codigo
+	_menu_radial.cerrar()
+
+func _al_presionar_boton_detener() -> void:
+	if _seleccion.is_empty():
+		return
+	_encolar_comando(0, {"type": Comandos.STOP, "units": _seleccion.duplicate()})
+
+## Cuenta por tipo de la referencia movil ("panel de seleccion compacto...
+## con cantidad por tipo"): por ejemplo "Aldeano x3, Lancero x2".
+func _texto_seleccion_compacta() -> String:
+	if _seleccion.is_empty():
+		return "Sin seleccion"
+	var cuenta_por_nombre: Dictionary = {}
+	var orden_de_aparicion: Array = []
+	for id_entidad in _seleccion:
+		var i: int = gestor.entidades.indice_de(id_entidad)
+		if i == -1:
+			continue
+		var nombre: String = str(gestor.datos_de_tipo(gestor.entidades.tipo[i]).get("nombre", "?"))
+		if not cuenta_por_nombre.has(nombre):
+			cuenta_por_nombre[nombre] = 0
+			orden_de_aparicion.append(nombre)
+		cuenta_por_nombre[nombre] += 1
+	var partes: Array = []
+	for nombre in orden_de_aparicion:
+		partes.append("%s x%d" % [nombre, cuenta_por_nombre[nombre]])
+	return ", ".join(partes) if not partes.is_empty() else "Sin seleccion"
+
 func _al_presionar_boton_de_poder() -> void:
 	# CAST_POWER se valida pero todavia no hace nada en GestorPartida (ver
 	# su docstring): esto deja el cableado de la interfaz listo para
@@ -397,7 +726,12 @@ func _actualizar_hud() -> void:
 	var nombre_ayni: String = NOMBRES_AYNI.get(nivel_ayni.get("id", "dormida"), "Dormida")
 	_etiqueta_edad_ayni.text = "Edad %s   Ayni: %s (%d)" % [NOMBRES_EDAD.get(edad, "?"), nombre_ayni, ayni]
 
-	if _seleccion.is_empty():
+	if _barra_ayni != null:
+		# HUD movil: panel de seleccion compacto con cantidad por tipo, y
+		# barra de progreso de ayni (docs/DIRECCION_ARTE.md "Celular").
+		_etiqueta_seleccion.text = _texto_seleccion_compacta()
+		_barra_ayni.value = float(ayni)
+	elif _seleccion.is_empty():
 		_etiqueta_seleccion.text = "Sin seleccion"
 	elif _seleccion.size() == 1:
 		var i: int = gestor.entidades.indice_de(_seleccion[0])
@@ -536,3 +870,63 @@ func _actualizar_niebla_de_guerra() -> void:
 				visible_ahora = true
 				break
 		nodo.visible = visible_ahora
+
+## Menu radial de construccion (tarea 26 del M4, docs/DIRECCION_ARTE.md
+## "Menu radial de construccion al centro inferior, con nombres correctos:
+## Wasi, Colca, Anden, Huaca, Cuartel, Atalaya"). Arranca cerrado; abrir()
+## arma un boton redondo por edificio construible, repartidos en un arco de
+## 180 grados hacia arriba desde su centro, para no taparse con el dedo.
+## Los nombres y el orden salen de los datos (gestor.datos_edificios_por_
+## codigo), nunca escritos a mano aca.
+class MenuRadialConstruccion extends Control:
+	signal boton_elegido(codigo: int)
+
+	const RADIO_PX: float = 110.0
+	const LADO_BOTON_PX: float = 72.0
+	const _AZUL_NOCHE := Color(0.07, 0.09, 0.16, 0.85)
+	const _DORADO_BORDE := Color(0xF2 / 255.0, 0xB3 / 255.0, 0x3D / 255.0)
+	const _CREMA_TEXTO := Color(0.95, 0.93, 0.85)
+
+	func _estilizar(boton: Button) -> void:
+		var estilo := StyleBoxFlat.new()
+		estilo.bg_color = _AZUL_NOCHE
+		estilo.border_color = _DORADO_BORDE
+		estilo.set_border_width_all(3)
+		estilo.set_corner_radius_all(int(LADO_BOTON_PX / 2.0))
+		boton.add_theme_stylebox_override("normal", estilo)
+		boton.add_theme_stylebox_override("hover", estilo)
+		boton.add_theme_stylebox_override("pressed", estilo)
+		boton.add_theme_color_override("font_color", _CREMA_TEXTO)
+
+	func abrir(nombres_por_codigo: Dictionary) -> void:
+		for hijo in get_children():
+			hijo.queue_free()
+		var codigos: Array = nombres_por_codigo.keys()
+		var cantidad: int = codigos.size()
+		for indice in range(cantidad):
+			var fraccion: float = float(indice) / float(max(cantidad - 1, 1))
+			var angulo: float = PI + fraccion * PI
+			var codigo: int = codigos[indice]
+			var boton := Button.new()
+			boton.text = str(nombres_por_codigo[codigo])
+			boton.custom_minimum_size = Vector2(LADO_BOTON_PX, LADO_BOTON_PX)
+			boton.position = Vector2(cos(angulo), sin(angulo)) * RADIO_PX - Vector2(LADO_BOTON_PX, LADO_BOTON_PX) / 2.0
+			_estilizar(boton)
+			boton.pressed.connect(_al_elegir.bind(codigo))
+			add_child(boton)
+
+		var boton_cancelar := Button.new()
+		boton_cancelar.text = "Cancelar"
+		boton_cancelar.custom_minimum_size = Vector2(LADO_BOTON_PX, LADO_BOTON_PX)
+		boton_cancelar.position = Vector2(-LADO_BOTON_PX / 2.0, RADIO_PX * 0.4)
+		_estilizar(boton_cancelar)
+		boton_cancelar.pressed.connect(cerrar)
+		add_child(boton_cancelar)
+
+		visible = true
+
+	func cerrar() -> void:
+		visible = false
+
+	func _al_elegir(codigo: int) -> void:
+		boton_elegido.emit(codigo)
