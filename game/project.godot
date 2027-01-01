@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Pachamama"
 config/version="0.1.0"
-run/main_scene=""
+run/main_scene="res://render/escena_partida.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 boot_splash/show_image=false
 
