@@ -73,6 +73,19 @@ var _boton_poder: Button
 var _barra_ayni: ProgressBar
 var _boton_construir: Button
 var _menu_radial: MenuRadialConstruccion
+var _menu_radial_modo: String = "construccion" # "construccion" o "edad": a donde manda el boton_elegido del radial.
+
+## --- Tutorial minimo (tarea 29 del M4): ver _actualizar_tutorial().
+var _boton_avanzar_edad: Button
+var _panel_tutorial: Control
+var _etiqueta_tutorial: Label
+var _paso_tutorial: int = 0
+const PASOS_TUTORIAL: Array[String] = [
+	"Tutorial: selecciona un aldeano y hace clic derecho (o toca) un recurso para recolectar.",
+	"Tutorial: construye la Huaca (boton Construir).",
+	"Tutorial: selecciona un aldeano y ofrenda en la Huaca (clic derecho/toque sobre ella).",
+	"Tutorial: junta comida y avanza de Edad Clasica con el boton \"Avanzar de Edad\".",
+]
 
 func _ready() -> void:
 	_crear_entorno_base()
@@ -606,6 +619,30 @@ func _crear_hud_pc(capa: CanvasLayer) -> void:
 	_boton_poder.pressed.connect(_al_presionar_boton_de_poder)
 	capa.add_child(_boton_poder)
 
+	# Boton de avanzar de edad (tarea 29 del M4, tutorial): sin esto no
+	# habia ninguna forma de disparar RESEARCH_AGE desde la interfaz.
+	_boton_avanzar_edad = Button.new()
+	_boton_avanzar_edad.text = "Avanzar de Edad"
+	_boton_avanzar_edad.custom_minimum_size = Vector2(140, 48)
+	_estilizar_boton(_boton_avanzar_edad, 10)
+	_boton_avanzar_edad.position = Vector2(get_viewport().get_visible_rect().size.x - 140 - 24, get_viewport().get_visible_rect().size.y - 180 - 96 - 16 - 48 - 12)
+	_boton_avanzar_edad.pressed.connect(_al_presionar_boton_avanzar_edad)
+	capa.add_child(_boton_avanzar_edad)
+
+	_menu_radial = MenuRadialConstruccion.new()
+	_menu_radial.position = get_viewport().get_visible_rect().size / 2.0
+	_menu_radial.boton_elegido.connect(_al_elegir_opcion_radial)
+	_menu_radial.visible = false
+	capa.add_child(_menu_radial)
+
+	_panel_tutorial = _panel_con_borde(AZUL_NOCHE)
+	_panel_tutorial.position = Vector2(16, 64)
+	_panel_tutorial.custom_minimum_size = Vector2(420, 60)
+	capa.add_child(_panel_tutorial)
+	_etiqueta_tutorial = _etiqueta("", 16)
+	_etiqueta_tutorial.position = Vector2(12, 8)
+	_panel_tutorial.add_child(_etiqueta_tutorial)
+
 ## --- HUD movil (tarea 26 del M4, docs/DIRECCION_ARTE.md "Celular,
 ## horizontal"): minimapa arriba a la izquierda, recursos arriba al centro,
 ## ayni arriba a la derecha con barra de progreso, grupos 1 a 4 a la
@@ -683,10 +720,19 @@ func _crear_hud_movil(capa: CanvasLayer) -> void:
 	_estilizar_boton(boton_detener, 36)
 	boton_detener.pressed.connect(_al_presionar_boton_detener)
 	columna_acciones.add_child(boton_detener)
+	# Cuarto boton de accion (tarea 29 del M4): amplia la lista minima de
+	# D28, pero sin esto no hay forma de avanzar de edad desde el celular
+	# y la aceptacion de esta tarea lo exige.
+	_boton_avanzar_edad = Button.new()
+	_boton_avanzar_edad.text = "Edad"
+	_boton_avanzar_edad.custom_minimum_size = Vector2(72, 72)
+	_estilizar_boton(_boton_avanzar_edad, 36)
+	_boton_avanzar_edad.pressed.connect(_al_presionar_boton_avanzar_edad)
+	columna_acciones.add_child(_boton_avanzar_edad)
 
 	_menu_radial = MenuRadialConstruccion.new()
 	_menu_radial.position = Vector2(tam.x / 2.0, tam.y - 150)
-	_menu_radial.boton_elegido.connect(_al_elegir_construccion)
+	_menu_radial.boton_elegido.connect(_al_elegir_opcion_radial)
 	_menu_radial.visible = false
 	capa.add_child(_menu_radial)
 
@@ -697,6 +743,14 @@ func _crear_hud_movil(capa: CanvasLayer) -> void:
 	_etiqueta_seleccion = _etiqueta("Sin seleccion", 14)
 	panel_seleccion.add_child(_etiqueta_seleccion)
 
+	_panel_tutorial = _panel_con_borde(AZUL_NOCHE)
+	_panel_tutorial.position = Vector2(12, 56)
+	_panel_tutorial.custom_minimum_size = Vector2(tam.x - 24, 44)
+	capa.add_child(_panel_tutorial)
+	_etiqueta_tutorial = _etiqueta("", 13)
+	_etiqueta_tutorial.position = Vector2(10, 6)
+	_panel_tutorial.add_child(_etiqueta_tutorial)
+
 func _al_presionar_boton_construir() -> void:
 	if not _hay_aldeano_en_seleccion():
 		return
@@ -705,7 +759,78 @@ func _al_presionar_boton_construir() -> void:
 		var datos: Dictionary = gestor.datos_edificios_por_codigo[codigo]
 		if datos.get("construible", false):
 			nombres_por_codigo[codigo] = str(datos.get("nombre", "?"))
+	_menu_radial_modo = "construccion"
 	_menu_radial.abrir(nombres_por_codigo)
+
+## Habilitado solo si el jugador ya tiene una Huaca terminada y comida
+## suficiente (tarea 29 del M4): antes de esto no habia ninguna forma de
+## avanzar de edad desde la interfaz, asi que un jugador nuevo nunca podia
+## cumplir la aceptacion de este tutorial por si solo.
+func _al_presionar_boton_avanzar_edad() -> void:
+	if not _puede_avanzar_de_edad():
+		return
+	_menu_radial_modo = "edad"
+	_menu_radial.abrir({1: "Apu", 2: "Chaska"})
+
+func _puede_avanzar_de_edad() -> bool:
+	if gestor.jugadores.edad[0] != Jugadores.EDAD_ARCAICA:
+		return false # ya esta en la Edad Clasica: nada mas que avanzar en el MVP.
+	if not _tiene_huaca_propia():
+		return false
+	var costo_milli: int = int(gestor.datos_economia.get("avance_edad_clasica", {}).get("costo", {}).get("comida", 0)) * 1000
+	return gestor.jugadores.comida_milli[0] >= costo_milli
+
+func _tiene_huaca_propia() -> bool:
+	for i in range(gestor.entidades.cantidad()):
+		if gestor.entidades.dueño[i] == 0 and gestor.entidades.tipo[i] == gestor.CODIGO_HUACA and gestor.entidades.construccion_terminada(i):
+			return true
+	return false
+
+## Tutorial minimo (tarea 29 del M4): cuatro pasos de texto que avanzan
+## solos leyendo el estado del gestor (nunca lo escriben, docs/
+## ARQUITECTURA.md), sin paso manual de "siguiente". Se oculta solo
+## cuando el jugador completa el ultimo paso (avanzar de edad), que es la
+## aceptacion completa de la tarea.
+func _actualizar_tutorial() -> void:
+	if _paso_tutorial >= PASOS_TUTORIAL.size():
+		_panel_tutorial.visible = false
+		return
+	var completo: bool = false
+	match _paso_tutorial:
+		0:
+			for i in range(gestor.entidades.cantidad()):
+				if gestor.entidades.dueño[i] == 0 and gestor.entidades.tipo_carga[i] != 0:
+					completo = true
+					break
+		1:
+			completo = _tiene_huaca_propia()
+		2:
+			var id_huaca: int = -1
+			for i in range(gestor.entidades.cantidad()):
+				if gestor.entidades.dueño[i] == 0 and gestor.entidades.tipo[i] == gestor.CODIGO_HUACA:
+					id_huaca = gestor.entidades.id[i]
+					break
+			if id_huaca != -1:
+				for i in range(gestor.entidades.cantidad()):
+					if gestor.entidades.dueño[i] == 0 and gestor.entidades.objetivo_id[i] == id_huaca:
+						completo = true
+						break
+		3:
+			completo = gestor.jugadores.edad[0] != Jugadores.EDAD_ARCAICA
+	if completo:
+		_paso_tutorial += 1
+	if _paso_tutorial >= PASOS_TUTORIAL.size():
+		_panel_tutorial.visible = false
+		return
+	_panel_tutorial.visible = true
+	_etiqueta_tutorial.text = PASOS_TUTORIAL[_paso_tutorial]
+
+func _al_elegir_opcion_radial(codigo: int) -> void:
+	if _menu_radial_modo == "edad":
+		_encolar_comando(0, {"type": Comandos.RESEARCH_AGE, "god": codigo})
+		_menu_radial.cerrar()
+		return
+	_al_elegir_construccion(codigo)
 
 func _al_elegir_construccion(codigo: int) -> void:
 	_construccion_pendiente = codigo
@@ -778,6 +903,9 @@ func _actualizar_hud() -> void:
 		_etiqueta_seleccion.text = "%d unidades seleccionadas" % _seleccion.size()
 
 	_minimapa.queue_redraw()
+	if _boton_avanzar_edad != null:
+		_boton_avanzar_edad.disabled = not _puede_avanzar_de_edad()
+	_actualizar_tutorial()
 
 ## Minimapa circular... no, cuadrado de docs/DIRECCION_ARTE.md ("Minimapa
 ## de 280 por 280 px"), con el rio diagonal del Valle Andino, las dos bases,
