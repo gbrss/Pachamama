@@ -71,3 +71,33 @@ Riesgos a mirar en playtest: el boleador puede kitear lanceros para siempre con 
 ## Qué medir en el primer playtest
 
 Duración de partida, minuto de Edad Clásica de cada jugador, minuto del primer combate, tiempo de control de la huaca neutral, favor ganado por ofrenda contra favor ganado por la huaca, tiempo en cada nivel de ayni, poderes usados y si el primer uso gratis se usó o se guardó. Si el ayni no se entiende tras dos partidas, se corta según el criterio del GDD.
+
+## Playtest cerrado (tarea 30 del M4, cierra el MVP)
+
+No hay jugadores humanos disponibles en este entorno, así que "playtest cerrado" acá significa partidas automatizadas de `IaSimple` (tarea 20) contra sí misma: `game/tests/playtest_simulado.gd` (no corre con `tools/run_tests.sh`, es un informe, no una aceptación). Se corrieron 3 partidas de hasta 15 minutos simulados cada una (semillas 1000-1002), ambos jugadores con IA.
+
+```
+partida 1: duro 15.0 minutos (13500 ticks), sin ganador al limite de 15 minutos
+partida 2: duro 15.0 minutos (13500 ticks), sin ganador al limite de 15 minutos
+partida 3: duro 15.0 minutos (13500 ticks), sin ganador al limite de 15 minutos
+
+Duracion media: 15.0 minutos
+Edad Clasica: NINGUN jugador la alcanzo en ninguna partida
+Partidas sin ganador al limite de 15 minutos: 3 de 3
+Poderes usados (CAST_POWER): 0
+```
+
+### Lo que se pudo medir
+
+- **Duración**: las 3 partidas llegaron al límite de 15 minutos sin que ningún Centro del Ayllu cayera. No es necesariamente malo (un MVP sin rush agresivo de la IA), pero tampoco confirma el ritmo de partida que busca el GDD; hace falta una corrida más larga (o una IA más agresiva) antes de sacar conclusiones de balance de combate.
+- **Edad de avance**: **ningún jugador llegó a la Edad Clásica en ninguna de las 3 partidas**, pese a que `docs/BALANCE_MVP.md`/`economia_mvp.json` fijan el costo en 400 de comida y `game/tests/test_ia_simple.gd` (tarea 20) ya corre 20 minutos de IA "sin errores" contra un rival quieto. La diferencia es jugar contra OTRA IA en vez de contra el "rival quieto": probablemente la presión económica/militar mutua hace que `IaSimple._avanzar_edad()` nunca junte los 400 de comida libres, o hay una condición de esa función que no se cumple en este escenario. **Hallazgo nuevo de esta tarea, no investigado a fondo** (se sale del alcance de "informe de playtest"): queda anotado para una tarea de ajuste de IA/balance, no se intenta arreglar a ciegas acá.
+- **Poderes usados**: siempre 0. `IaSimple` nunca manda `CAST_POWER` (no está en su lógica, ver `game/sim/ia_simple.gd`), y `CAST_POWER` tampoco hace nada todavía del lado de `GestorPartida` (se valida pero no tiene efecto, ver comentario en `escena_partida.gd`). Esta métrica no va a decir nada hasta que exista el efecto real del poder y una IA (o un humano) que lo use.
+
+### Lo que NO se pudo medir, y por qué
+
+- **Tiempo de control de la huaca neutral**: no medible. `SistemaHuacaNeutral` (`game/sim/sistema_huaca_neutral.gd`, tarea 12 del M1) existe completo y tiene sus propios tests aislados (`game/tests/test_ofrenda_ayni_huaca.gd`), pero **`GestorPartida.avanzar_tick()` nunca lo llama**: no hay ningún paso en el bucle de simulación que cuente unidades cerca de la huaca neutral ni que avance su progreso de captura. En una partida real, la huaca neutral se queda "sin dueño" para siempre. Esto es un hueco de integración de una tarea anterior (M1), encontrado al intentar medir esta métrica, no algo de esta tarea: se deja anotado y sin tocar (arreglarlo a ciegas dentro de "tarea 30: playtest" se saldría de su alcance y tocaría el hash de estado sin la revisión que merece), pero bloquea cualquier playtest real de esta mecánica hasta que se resuelva.
+- **Comprensión del ayni**: no medible por simulación bajo ningún diseño razonable: es una pregunta sobre qué entiende una persona, no sobre el estado del juego. No hay jugadores humanos en este entorno para hacer ese playtest.
+
+### Decisión sobre el criterio de corte del ayni
+
+La aceptación de la tarea dice: "si los jugadores no entienden el ayni tras dos partidas, se corta la mecánica". Sin datos de comprensión humana, cortar la mecánica sería una decisión arbitraria (no hay evidencia de que no se entienda) y mantenerla también lo es en sentido estricto (no hay evidencia de que sí se entienda). Se elige **no cortarla**: cortar un pilar central del juego (`CLAUDE.md`: "mecánica propia: el ayni") sin ninguna señal real sería el error más costoso de revertir. La mecánica queda como está, pendiente de un playtest humano real antes de decidir.
