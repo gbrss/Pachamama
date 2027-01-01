@@ -6,9 +6,10 @@
 ## le manda comandos y lee su estado.
 ##
 ## Alcance deliberado: MOVE, ATTACK_MOVE, ATTACK_TARGET, STOP, SURRENDER,
-## GATHER, BUILD, TRAIN, RESEARCH_AGE y OFFER estan conectados. SET_RALLY,
-## CANCEL_QUEUE, CANCEL_AGE, REPAIR y CAST_POWER se validan pero todavia no
-## hacen nada: cada uno se conecta en su propio commit futuro. El
+## GATHER, BUILD, TRAIN, RESEARCH_AGE, OFFER y CAST_POWER estan
+## conectados. SET_RALLY, CANCEL_QUEUE, CANCEL_AGE y REPAIR se validan
+## pero todavia no hacen nada: cada uno se conecta en su propio commit
+## futuro. El
 ## movimiento tampoco usa flow field todavia: cada unidad va en linea recta
 ## a su destino. El hash de estado cubre entidades, jugadores y nodos de
 ## recursos; las colas de produccion, el proceso de avance de edad, el
@@ -34,6 +35,8 @@ const MODO_OFRENDANDO: int = 4
 const RADIO_LLEGADA_ECONOMIA_CM: int = 200
 
 const CODIGO_ALDEANO: int = 1
+const CODIGO_CHASQUI: int = 2
+const CODIGO_BOLEADOR: int = 5
 const CODIGO_HUACA: int = 106
 
 var tick: int = 0
@@ -63,6 +66,20 @@ var huaca_neutral_progreso: int = 0
 var _huaca_neutral_resto: int = 0
 var _huaca_neutral_contador_favor: int = 0
 var _huaca_neutral_contador_ayni: int = 0
+
+## Dios menor elegido por cada jugador al llegar a la Edad Clasica
+## (docs/GDD.md "Eleccion al avanzar a la Edad Clasica"): "apu" o
+## "chaska", ausente si todavia no eligio. _procesos_avance_edad lo
+## guarda mientras el avance esta en curso, pero se borra al terminar;
+## este diccionario es lo que queda despues, para CAST_POWER y las
+## pasivas.
+var dios_elegido_por_jugador: Dictionary = {}
+
+## Cooldown restante en ticks por jugador y codigo de poder, y si a ese
+## jugador todavia le queda el primer uso gratis de ese poder
+## (docs/BALANCE_MVP.md "Primer uso de cada poder gratis").
+var _cooldown_poder: Dictionary = {}
+var _primer_uso_usado: Dictionary = {}
 
 func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, lista_datos_edificios: Array, datos_economia_: Dictionary = {}) -> void:
 	rng = RngXorshift64.new(semilla)
@@ -182,7 +199,9 @@ func avanzar_tick(comandos: Array) -> Variant:
 	_atacar_objetivos_en_rango()
 	SistemaCombate.resolver_impactos(entidades, proyectiles)
 
-	# 7. Poderes divinos: pendiente.
+	# 7. Poderes divinos: bajar cooldowns (CAST_POWER ya se aplico en el
+	# paso 1, junto con el resto de los comandos del tick).
+	_avanzar_cooldowns_poderes()
 
 	# 8. Muertes y limpieza.
 	_limpiar_muertas()
@@ -240,9 +259,90 @@ func _aplicar_comando(comando: Dictionary) -> void:
 			_aplicar_research_age(jugador, comando)
 		Comandos.OFFER:
 			_aplicar_offer(jugador, comando)
-		Comandos.CAST_POWER, Comandos.SET_RALLY, Comandos.CANCEL_QUEUE, \
-		Comandos.CANCEL_AGE, Comandos.REPAIR:
+		Comandos.CAST_POWER:
+			_aplicar_cast_power(jugador, comando)
+		Comandos.SET_RALLY, Comandos.CANCEL_QUEUE, Comandos.CANCEL_AGE, Comandos.REPAIR:
 			pass # Pendiente: ver docstring de arriba.
+
+## docs/PROTOCOLO_RED.md "CAST_POWER: power (codigo), x, y si el poder es
+## de punto". Codigos (game/data/economia_mvp.json "poderes"): 1 Inti
+## (Luz del Amanecer, disponible desde la Edad Arcaica), 2 Apu (Temblor
+## del Apu, de punto), 3 Chaska (Camino de Estrellas, sobre todas las
+## unidades propias). Favor, cooldown y primer uso gratis por
+## docs/BALANCE_MVP.md "Poderes".
+func _aplicar_cast_power(jugador: int, comando: Dictionary) -> void:
+	var codigo: int = int(comando.get("power", -1))
+	var nombre: String = _nombre_de_codigo_poder(codigo)
+	if nombre.is_empty():
+		return
+	if nombre != "inti" and dios_elegido_por_jugador.get(jugador, "") != nombre:
+		return
+
+	var datos_poder: Dictionary = datos_economia.get("poderes", {}).get(nombre, {})
+	if datos_poder.is_empty():
+		return
+	var clave: String = "%d:%d" % [jugador, codigo]
+	if int(_cooldown_poder.get(clave, 0)) > 0:
+		return
+
+	var niveles_ayni: Array = datos_economia.get("ayni", {}).get("niveles", [])
+	var descuento_pct: int = SistemaAyni.descuento_poderes_pct_de(jugadores.ayni[jugador], niveles_ayni)
+	var costo_favor: int = int(datos_poder.get("favor", 0))
+	if _primer_uso_usado.get(clave, false):
+		costo_favor = (costo_favor * (100 - descuento_pct)) / 100
+		if jugadores.favor[jugador] < costo_favor:
+			return
+		jugadores.gastar_favor(jugador, costo_favor)
+	else:
+		_primer_uso_usado[clave] = true
+
+	_cooldown_poder[clave] = int(datos_poder.get("cooldown_ticks", 0))
+
+	match nombre:
+		"inti":
+			for i in range(entidades.cantidad()):
+				if entidades.dueño[i] == jugador and datos_unidades_por_codigo.has(entidades.tipo[i]):
+					entidades.vida[i] = min(entidades.vida_maxima[i], entidades.vida[i] + int(datos_poder.get("curacion_vida", 0)))
+		"apu":
+			var centro_x: int = int(comando.get("x", 0))
+			var centro_y: int = int(comando.get("y", 0))
+			var radio_cm: int = int(datos_poder.get("radio_cm", 0))
+			var radio_cm2: int = radio_cm * radio_cm
+			for i in range(entidades.cantidad()):
+				if entidades.dueño[i] == jugador:
+					continue
+				var dx: int = entidades.x[i] - centro_x
+				var dy: int = entidades.y[i] - centro_y
+				if dx * dx + dy * dy > radio_cm2:
+					continue
+				if datos_unidades_por_codigo.has(entidades.tipo[i]):
+					SistemaCombate.aplicar_ralentizacion(entidades, i, int(datos_poder.get("ralentiza_pct", 0)), int(datos_poder.get("ralentiza_ticks", 0)))
+				elif datos_edificios_por_codigo.has(entidades.tipo[i]):
+					entidades.vida[i] = max(0, entidades.vida[i] - int(datos_poder.get("daño_edificio", 0)))
+			jugadores.agregar_ayni(jugador, -int(datos_poder.get("ayni_penalizacion", 0)), int(datos_economia.get("ayni", {}).get("maximo", 100)))
+		"chaska":
+			for i in range(entidades.cantidad()):
+				if entidades.dueño[i] == jugador and datos_unidades_por_codigo.has(entidades.tipo[i]):
+					SistemaCombate.aplicar_bono_velocidad(entidades, i, int(datos_poder.get("bono_velocidad_pct", 0)), int(datos_poder.get("duracion_ticks", 0)))
+			# El bono de vision (+4 m) es una ayuda de fog-of-war en
+			# render, no afecta la simulacion ni el hash: pendiente de
+			# conectar en game/render/ (docs/DECISIONES.md).
+
+## Baja los cooldowns de poderes de ambos jugadores un tick.
+func _avanzar_cooldowns_poderes() -> void:
+	for clave in _cooldown_poder.keys():
+		if _cooldown_poder[clave] > 0:
+			_cooldown_poder[clave] -= 1
+
+func _nombre_de_codigo_poder(codigo: int) -> String:
+	match codigo:
+		1:
+			return "inti"
+		2:
+			return "apu"
+		3:
+			return "chaska"
+	return ""
 
 func _aplicar_gather(jugador: int, comando: Dictionary) -> void:
 	var id_nodo: int = int(comando.get("target", -1))
@@ -273,7 +373,10 @@ func _aplicar_build(jugador: int, comando: Dictionary) -> void:
 	var x: int = int(comando["x"])
 	var y: int = int(comando["y"])
 	var id_edificio: int = entidades.crear_edificio(tipo_edificio, jugador, x, y, int(datos_edificio["vida"]), int(datos_edificio.get("tiempo_construccion_ticks", 0)))
-	entidades.radio_cm[entidades.indice_de(id_edificio)] = int(datos_edificio.get("radio_cm", 0))
+	var i_edificio_nuevo: int = entidades.indice_de(id_edificio)
+	entidades.radio_cm[i_edificio_nuevo] = int(datos_edificio.get("radio_cm", 0))
+	if dios_elegido_por_jugador.get(jugador, "") == "apu":
+		_aplicar_bono_vida_maxima(i_edificio_nuevo, int(datos_economia.get("pasivas", {}).get("apu_vida_maxima_edificio_pct", 0)))
 
 	for id_unidad in comando.get("units", []):
 		var i: int = entidades.indice_de(id_unidad)
@@ -360,6 +463,9 @@ func _avanzar_produccion_y_edad() -> void:
 		var proceso: Dictionary = SistemaAvanceEdad.avanzar(_procesos_avance_edad[jugador], jugadores, jugador)
 		if proceso.get("terminado", false):
 			_procesos_avance_edad.erase(jugador)
+			# CANCEL_AGE todavia no esta conectado (ver docstring de
+			# _aplicar_comando): "terminado" siempre es exito real.
+			_elegir_dios(jugador, proceso["dios_elegido"])
 		else:
 			_procesos_avance_edad[jugador] = proceso
 
@@ -367,7 +473,40 @@ func _avanzar_produccion_y_edad() -> void:
 		var i_edificio: int = entidades.indice_de(id_edificio)
 		if i_edificio == -1:
 			continue
-		SistemaProduccion.avanzar(colas_produccion, id_edificio, entidades, entidades.dueño[i_edificio], entidades.x[i_edificio], entidades.y[i_edificio])
+		var jugador_edificio: int = entidades.dueño[i_edificio]
+		var id_unidad_nueva: int = SistemaProduccion.avanzar(colas_produccion, id_edificio, entidades, jugador_edificio, entidades.x[i_edificio], entidades.y[i_edificio])
+		if id_unidad_nueva != -1 and dios_elegido_por_jugador.get(jugador_edificio, "") == "chaska":
+			var i_nueva: int = entidades.indice_de(id_unidad_nueva)
+			if entidades.tipo[i_nueva] == CODIGO_CHASQUI or entidades.tipo[i_nueva] == CODIGO_BOLEADOR:
+				var pct_vel: int = int(datos_economia.get("pasivas", {}).get("chaska_velocidad_pct", 0))
+				entidades.velocidad_cm_s[i_nueva] = (entidades.velocidad_cm_s[i_nueva] * (100 + pct_vel)) / 100
+
+## Registra el dios menor elegido (docs/GDD.md "Eleccion al avanzar a la
+## Edad Clasica") y aplica su pasiva a lo que el jugador ya tiene. Lo que
+## construya o entrene despues recibe la pasiva al nacer (_aplicar_build
+## y el retorno de SistemaProduccion.avanzar en _avanzar_produccion_y_edad).
+func _elegir_dios(jugador: int, dios: String) -> void:
+	dios_elegido_por_jugador[jugador] = dios
+	var pasivas: Dictionary = datos_economia.get("pasivas", {})
+	if dios == "apu":
+		var pct: int = int(pasivas.get("apu_vida_maxima_edificio_pct", 0))
+		for i in range(entidades.cantidad()):
+			if entidades.dueño[i] == jugador and datos_edificios_por_codigo.has(entidades.tipo[i]):
+				_aplicar_bono_vida_maxima(i, pct)
+	elif dios == "chaska":
+		var pct_vel: int = int(pasivas.get("chaska_velocidad_pct", 0))
+		for i in range(entidades.cantidad()):
+			if entidades.dueño[i] == jugador and (entidades.tipo[i] == CODIGO_CHASQUI or entidades.tipo[i] == CODIGO_BOLEADOR):
+				entidades.velocidad_cm_s[i] = (entidades.velocidad_cm_s[i] * (100 + pct_vel)) / 100
+
+## Sube la vida maxima de un edificio en pct por ciento y su vida actual
+## en la misma cantidad, sin pasar el nuevo maximo (docs/DECISIONES.md:
+## pasiva de Apu sobre edificios existentes).
+func _aplicar_bono_vida_maxima(i_edificio: int, pct: int) -> void:
+	var maximo_viejo: int = entidades.vida_maxima[i_edificio]
+	var maximo_nuevo: int = (maximo_viejo * (100 + pct)) / 100
+	entidades.vida_maxima[i_edificio] = maximo_nuevo
+	entidades.vida[i_edificio] = min(maximo_nuevo, entidades.vida[i_edificio] + (maximo_nuevo - maximo_viejo))
 
 func _avanzar_economia() -> void:
 	var tasas: Dictionary = datos_economia.get("recoleccion", {}).get("tasas_milli_s", {})
@@ -497,6 +636,16 @@ func _nombre_de_codigo_dios(codigo: int) -> String:
 			return "chaska"
 	return ""
 
+## Inverso de _nombre_de_codigo_dios(), para el hash de estado: 0 si
+## todavia no eligio.
+func _codigo_de_nombre_dios(nombre: String) -> int:
+	match nombre:
+		"apu":
+			return 1
+		"chaska":
+			return 2
+	return 0
+
 func _nombre_de_codigo_recurso(codigo: int) -> String:
 	match codigo:
 		301:
@@ -604,4 +753,10 @@ func _hash_estado() -> int:
 	h = HashFnv1a.con_entero(h, _huaca_neutral_resto)
 	h = HashFnv1a.con_entero(h, _huaca_neutral_contador_favor)
 	h = HashFnv1a.con_entero(h, _huaca_neutral_contador_ayni)
+	for jugador in range(2):
+		h = HashFnv1a.con_entero(h, _codigo_de_nombre_dios(dios_elegido_por_jugador.get(jugador, "")))
+		for codigo_poder in range(1, 4):
+			var clave: String = "%d:%d" % [jugador, codigo_poder]
+			h = HashFnv1a.con_entero(h, int(_cooldown_poder.get(clave, 0)))
+			h = HashFnv1a.con_entero(h, int(_primer_uso_usado.get(clave, false)))
 	return h

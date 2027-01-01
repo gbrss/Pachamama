@@ -60,6 +60,18 @@ static func avanzar_temporizadores(ent: Entidades) -> void:
 			ent.temporizador_efecto[i] -= 1
 			if ent.temporizador_efecto[i] <= 0:
 				ent.ralentizacion_pct[i] = 0
+		if ent.temporizador_bono_velocidad[i] > 0:
+			ent.temporizador_bono_velocidad[i] -= 1
+			if ent.temporizador_bono_velocidad[i] <= 0:
+				ent.bono_velocidad_pct[i] = 0
+
+## Aplica un bono de velocidad temporal (poder Camino de Estrellas de
+## Chaska). A diferencia de aplicar_ralentizacion() no hay "el mas
+## fuerte gana": un bono nuevo siempre refresca (son aliados beneficiados
+## por su propio jugador, no un enemigo intentando anular el efecto).
+static func aplicar_bono_velocidad(ent: Entidades, i: int, pct: int, ticks: int) -> void:
+	ent.bono_velocidad_pct[i] = pct
+	ent.temporizador_bono_velocidad[i] = ticks
 
 ## Intenta un ataque de i_atacante contra i_objetivo. No hace nada si el
 ## cooldown no esta listo o el objetivo esta fuera de rango.

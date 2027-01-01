@@ -36,6 +36,16 @@ var tiempo_construccion_milli: PackedInt64Array = PackedInt64Array()
 var ralentizacion_pct: PackedInt64Array = PackedInt64Array()
 var temporizador_efecto: PackedInt64Array = PackedInt64Array()
 
+## Bono de velocidad temporal (tarea de poderes divinos, Camino de
+## Estrellas de Chaska): mismo patron que ralentizacion_pct/
+## temporizador_efecto, pero para unidades propias y en sentido
+## contrario (sube la velocidad en vez de bajarla). Separado del par de
+## arriba a proposito: son conceptos distintos (enemigo ralentizado vs.
+## aliado con bono) y mezclarlos rompia la regla de "solo cuenta la mas
+## fuerte" que es especifica de las ralentizaciones.
+var bono_velocidad_pct: PackedInt64Array = PackedInt64Array()
+var temporizador_bono_velocidad: PackedInt64Array = PackedInt64Array()
+
 const SIN_OBJETIVO: int = -1
 const ESTADO_INACTIVA: int = 0
 
@@ -86,6 +96,8 @@ func _agregar_comun(tipo_: int, dueño_: int, x_: int, y_: int, vida_: int, vida
 	progreso_construccion_milli.append(0)
 	ralentizacion_pct.append(0)
 	temporizador_efecto.append(0)
+	bono_velocidad_pct.append(0)
+	temporizador_bono_velocidad.append(0)
 	return id_nuevo
 
 func construccion_terminada(i: int) -> bool:
@@ -145,6 +157,8 @@ func matar(id_buscado: int) -> bool:
 	tiempo_construccion_milli.remove_at(i)
 	ralentizacion_pct.remove_at(i)
 	temporizador_efecto.remove_at(i)
+	bono_velocidad_pct.remove_at(i)
+	temporizador_bono_velocidad.remove_at(i)
 	return true
 
 func fijar_destino(id_buscado: int, destino_x_: int, destino_y_: int) -> bool:
@@ -161,8 +175,21 @@ func mover_todas() -> void:
 	for i in range(id.size()):
 		_mover_una(i)
 
+## Velocidad de movimiento real, con ralentizacion y bono temporal
+## aplicados (antes este calculo existia solo en SistemaCombate.
+## velocidad_efectiva() pero nada lo llamaba: el movimiento siempre usaba
+## velocidad_cm_s en bruto, asi que ninguna ralentizacion afectaba el
+## desplazamiento real. Encontrado al conectar el poder Temblor del Apu.
+func _velocidad_de_movimiento(i: int) -> int:
+	var velocidad: int = velocidad_cm_s[i]
+	if temporizador_efecto[i] > 0:
+		velocidad = max(1, (velocidad * (100 - ralentizacion_pct[i])) / 100)
+	if temporizador_bono_velocidad[i] > 0:
+		velocidad = (velocidad * (100 + bono_velocidad_pct[i])) / 100
+	return velocidad
+
 func _mover_una(i: int) -> void:
-	var resto: int = resto_movimiento[i] + velocidad_cm_s[i]
+	var resto: int = resto_movimiento[i] + _velocidad_de_movimiento(i)
 	var paso: int = resto / 15
 	resto_movimiento[i] = resto % 15
 
