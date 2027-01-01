@@ -54,6 +54,16 @@ var _contador_ofrenda_ticks: Dictionary = {0: 0, 1: 0}
 var _modo_unidad: Dictionary = {} # id_unidad:int -> MODO_*
 var _posicion_nodo: Dictionary = {} # id_nodo:int -> Vector2i en cm
 
+## Huaca neutral (tarea 12 del M1, conectada recien ahora: ver
+## docs/DECISIONES.md D39). Progreso con signo de -progreso_maximo
+## (jugador 1) a +progreso_maximo (jugador 0); dueño() de
+## SistemaHuacaNeutral decide quien la controla. Publicas para que la
+## interfaz pueda leerlas sin escribirlas (docs/ARQUITECTURA.md).
+var huaca_neutral_progreso: int = 0
+var _huaca_neutral_resto: int = 0
+var _huaca_neutral_contador_favor: int = 0
+var _huaca_neutral_contador_ayni: int = 0
+
 func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, lista_datos_edificios: Array, datos_economia_: Dictionary = {}) -> void:
 	rng = RngXorshift64.new(semilla)
 	entidades = Entidades.new()
@@ -155,6 +165,9 @@ func avanzar_tick(comandos: Array) -> Variant:
 
 	# 3. Economia: recoleccion, construccion y ofrenda.
 	_avanzar_economia()
+
+	# 3b. Huaca neutral: captura por presencia y tributo a quien la controla.
+	_avanzar_huaca_neutral()
 
 	# 4. Movimiento (linea recta, sin flow field todavia: ver docstring).
 	entidades.mover_todas()
@@ -423,6 +436,52 @@ func _avanzar_economia() -> void:
 				favor_maximo, ayni_maximo)
 			_contador_ofrenda_ticks[jugador] = resultado["contador_ticks"]
 
+## Huaca neutral (docs/MAPA_VALLE_ANDINO.md "Huaca neutral y captura"):
+## cuenta unidades propias (no edificios, "los edificios no capturan")
+## dentro del radio de captura, avanza el progreso con signo y reparte
+## favor/ayni a quien la controla. Todo en cm enteros, sin sqrt ni
+## flotantes (distancia al cuadrado contra radio al cuadrado).
+func _avanzar_huaca_neutral() -> void:
+	var config: Dictionary = datos_economia.get("huaca_neutral", {})
+	if config.is_empty():
+		return
+	var centro: Array = mapa.datos["huaca_neutral"]["centro_m"]
+	var centro_x_cm: int = int(centro[0]) * 100
+	var centro_y_cm: int = int(centro[1]) * 100
+	var radio_cm: int = int(config.get("radio_captura_cm", 0))
+	var radio_cm2: int = radio_cm * radio_cm
+	var progreso_maximo: int = int(config.get("progreso_maximo", 100))
+
+	var cantidad_jugador0: int = 0
+	var cantidad_jugador1: int = 0
+	for i in range(entidades.cantidad()):
+		if not datos_unidades_por_codigo.has(entidades.tipo[i]):
+			continue # los edificios no capturan.
+		var dx: int = entidades.x[i] - centro_x_cm
+		var dy: int = entidades.y[i] - centro_y_cm
+		if dx * dx + dy * dy > radio_cm2:
+			continue
+		if entidades.dueño[i] == 0:
+			cantidad_jugador0 += 1
+		else:
+			cantidad_jugador1 += 1
+
+	var resultado_captura: Dictionary = SistemaHuacaNeutral.avanzar_captura(
+		huaca_neutral_progreso, _huaca_neutral_resto, cantidad_jugador0, cantidad_jugador1,
+		int(config.get("unidades_que_cuentan_max", 0)), int(config.get("progreso_por_segundo_por_unidad", 0)), progreso_maximo)
+	huaca_neutral_progreso = resultado_captura["progreso"]
+	_huaca_neutral_resto = resultado_captura["resto"]
+
+	var dueño: int = SistemaHuacaNeutral.dueño_de(huaca_neutral_progreso, progreso_maximo)
+	var datos_ayni: Dictionary = datos_economia.get("ayni", {})
+	var resultado_tributo: Dictionary = SistemaHuacaNeutral.avanzar_tributo(
+		_huaca_neutral_contador_favor, _huaca_neutral_contador_ayni, dueño, jugadores,
+		int(config.get("favor_cada_ticks", 0)), int(config.get("favor_por_ciclo", 0)),
+		int(config.get("ayni_cada_ticks", 0)), int(config.get("ayni_por_ciclo", 0)),
+		int(datos_economia.get("favor_maximo", 100)), int(datos_ayni.get("maximo", 100)))
+	_huaca_neutral_contador_favor = resultado_tributo["contador_favor"]
+	_huaca_neutral_contador_ayni = resultado_tributo["contador_ayni"]
+
 func _llego(i: int, objetivo_x: int, objetivo_y: int) -> bool:
 	var dx: int = entidades.x[i] - objetivo_x
 	var dy: int = entidades.y[i] - objetivo_y
@@ -541,4 +600,8 @@ func _hash_estado() -> int:
 	for i in range(nodos.cantidad()):
 		h = HashFnv1a.con_entero(h, nodos.id[i])
 		h = HashFnv1a.con_entero(h, nodos.cantidad_restante_milli[i])
+	h = HashFnv1a.con_entero(h, huaca_neutral_progreso)
+	h = HashFnv1a.con_entero(h, _huaca_neutral_resto)
+	h = HashFnv1a.con_entero(h, _huaca_neutral_contador_favor)
+	h = HashFnv1a.con_entero(h, _huaca_neutral_contador_ayni)
 	return h
