@@ -5,6 +5,7 @@ game/.import/
 
 # Exportaciones
 build/
+builds/
 exports/
 *.apk
 *.aab

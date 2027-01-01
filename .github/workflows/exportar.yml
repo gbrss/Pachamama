@@ -1,0 +1,82 @@
+name: Exportar
+
+# Tarea 25 del M3 (docs/BACKLOG_MVP.md): "Exportaciones Android, Windows y
+# Linux desde CI. Aceptacion: los tres artefactos se generan en cada
+# release". Una release se marca con un tag "v*" (por ejemplo v0.1.0); este
+# workflow exporta los tres artefactos y los adjunta a la release de
+# GitHub de ese tag.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+jobs:
+  exportar:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.8-stable"
+    steps:
+      - name: Clonar el repo
+        uses: actions/checkout@v4
+
+      - name: Descargar Godot headless
+        run: |
+          curl -fL -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+          sudo mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+
+      - name: Descargar las plantillas de exportacion
+        run: |
+          curl -fL -o templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates/4.8.stable
+          unzip -q templates.tpz -d /tmp/plantillas
+          mv /tmp/plantillas/templates/* ~/.local/share/godot/export_templates/4.8.stable/
+
+      # Solo hace falta para el preset Android: el exportable de escritorio
+      # (Windows, Linux) no firma nada ni necesita SDK ninguno.
+      - name: Instalar Java (para firmar el APK de depuracion)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Instalar el SDK de Android (solo platform-tools, sin Gradle build)
+        uses: android-actions/setup-android@v3
+
+      - name: Generar el almacen de claves de depuracion
+        run: |
+          keytool -genkeypair -v -keystore /tmp/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Pachamama Debug,O=Pachamama,C=AR"
+
+      - name: Importar el proyecto
+        run: godot --headless --path game --import
+
+      - name: Correr los tests antes de exportar
+        run: bash tools/run_tests.sh
+
+      - name: Exportar Windows
+        run: godot --headless --path game --export-release "Windows Desktop" ../builds/pachamama_windows.exe
+
+      - name: Exportar Linux
+        run: godot --headless --path game --export-release "Linux" ../builds/pachamama_linux.x86_64
+
+      - name: Exportar Android
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: godot --headless --path game --export-release "Android" ../builds/pachamama.apk
+
+      - name: Adjuntar los tres artefactos a la release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            builds/pachamama_windows.exe
+            builds/pachamama_linux.x86_64
+            builds/pachamama.apk
