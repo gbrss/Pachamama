@@ -67,7 +67,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 
-	var coordinador := CoordinadorLockstep.new(gestor, 2, jugador_local, transporte)
+	var coordinador := CoordinadorLockstep.new(gestor, 2, jugador_local, transporte, SEMILLA_PARTIDA)
 
 	# Jugador 0 (host) ataca una sola vez al Centro rival en el tick 1;
 	# jugador 1 (cliente) es el "rival quieto" de la tarea 17, aqui en red.

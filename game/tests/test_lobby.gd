@@ -5,8 +5,8 @@
 ## No hace falta red real ni procesos aparte: Lobby.verificar() solo pide un
 ## "transporte" con poll/hay_paquete/leer_paquete/enviar (el mismo duck type
 ## que usa CoordinadorLockstep), asi que este test conecta dos instancias de
-## Lobby con un transporte en memoria (_TransporteEnMemoria, mas abajo) dos
-## colas compartidas, sin sockets.
+## Lobby con un transporte en memoria (TransportePrueba de
+## game/tests/transporte_prueba.gd), dos colas compartidas, sin sockets.
 ##   godot --headless --path game --script res://tests/test_lobby.gd
 extends SceneTree
 
@@ -44,7 +44,7 @@ func _datos_base() -> Dictionary:
 ## alcanza con llamarlo primero para un lado y despues para el otro porque
 ## ya para entonces el mensaje del primero esta en la cola del segundo.
 func _correr_lobby_de_los_dos_lados(datos_a: Dictionary, datos_b: Dictionary) -> Array[Dictionary]:
-	var transportes: Array = _TransporteEnMemoria.crear_par()
+	var transportes: Array = TransportePrueba.crear_par()
 	# Lobby.verificar() de un lado manda su mensaje y despues espera el del
 	# otro: se corren en hilos separados para que los dos puedan esperarse
 	# sin que uno quede trabado antes de que el otro mande el suyo. El
@@ -100,45 +100,3 @@ func _test_comparar_reporta_el_primer_campo_que_difiere() -> void:
 	var resultado: Dictionary = Lobby.comparar(propios, otro)
 	_esperar_verdadero("con varios campos distintos, comparar rechaza", not resultado["ok"])
 	_esperar("comparar reporta primero la version del juego", resultado["motivo"], "version del juego distinta")
-
-## Transporte minimo para tests: dos colas compartidas, una por sentido.
-## Implementa el mismo duck type que usan CoordinadorLockstep y Lobby.
-class _TransporteEnMemoria:
-	extends RefCounted
-	var _entrada: Array = []
-	var _salida: Array = []
-	var _mutex: Mutex = Mutex.new()
-
-	static func crear_par() -> Array:
-		var mutex_compartido: Mutex = Mutex.new()
-		var cola_a_b: Array = []
-		var cola_b_a: Array = []
-		var a := _TransporteEnMemoria.new()
-		var b := _TransporteEnMemoria.new()
-		a._salida = cola_a_b
-		a._entrada = cola_b_a
-		a._mutex = mutex_compartido
-		b._salida = cola_b_a
-		b._entrada = cola_a_b
-		b._mutex = mutex_compartido
-		return [a, b]
-
-	func poll() -> void:
-		pass
-
-	func hay_paquete() -> bool:
-		_mutex.lock()
-		var hay: bool = not _entrada.is_empty()
-		_mutex.unlock()
-		return hay
-
-	func leer_paquete() -> PackedByteArray:
-		_mutex.lock()
-		var datos: PackedByteArray = _entrada.pop_front()
-		_mutex.unlock()
-		return datos
-
-	func enviar(datos: PackedByteArray) -> void:
-		_mutex.lock()
-		_salida.append(datos)
-		_mutex.unlock()
