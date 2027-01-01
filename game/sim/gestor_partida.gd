@@ -103,21 +103,50 @@ func fijar_recursos_iniciales(jugador: int, comida_milli: int, madera_milli: int
 	jugadores.oro_milli[jugador] = oro_milli
 	jugadores.poblacion_maxima[jugador] = poblacion_maxima
 
-## Crea un nodo de recursos por cada cluster de game/data/
-## mapa_valle_andino.json ("clusters_recursos"), con la cantidad de
-## game/data/economia_mvp.json ("nodos"). Una sola entidad NodosRecursos
-## por cluster, no un nodo por arbol/roca individual: simplificacion
-## deliberada de este primer cableado de la economia.
+## Crea los nodos de recursos de cada cluster de game/data/
+## mapa_valle_andino.json ("clusters_recursos"), con la cantidad por
+## nodo de game/data/economia_mvp.json ("nodos").
+## Cada cluster de docs/MAPA_VALLE_ANDINO.md ("Recursos") tiene varios
+## nodos, no uno: el campo "nodos" dice cuantos y "radio_m" donde
+## dispersarlos. Antes se creaba un solo nodo por cluster ignorando
+## ambos campos, asi que el mapa real tenia muchos menos recursos de los
+## que el diseño y el JSON describen (docs/DECISIONES.md D43): se
+## agotaba por completo en minutos. La dispersion usa una semilla fija
+## del mapa, no la de la partida (mismo mapa en todas las partidas, por
+## docs/MAPA_VALLE_ANDINO.md).
+const SEMILLA_DISPERSION_RECURSOS: int = 1847502711
+
 func poblar_recursos_del_mapa(datos_mapa: Dictionary) -> void:
 	var datos_nodos: Dictionary = datos_economia.get("nodos", {})
+	var rng_mapa := RngXorshift64.new(SEMILLA_DISPERSION_RECURSOS)
 	for cluster in datos_mapa.get("clusters_recursos", []):
 		var tipo_str: String = str(cluster.get("tipo", ""))
 		if not datos_nodos.has(tipo_str):
 			continue
 		var info: Dictionary = datos_nodos[tipo_str]
 		var centro: Array = cluster["centro_m"]
-		var id_nodo: int = nodos.crear(int(info["codigo"]), int(info["cantidad"]))
-		_posicion_nodo[id_nodo] = Vector2i(int(centro[0]) * 100, int(centro[1]) * 100)
+		var centro_x_cm: int = int(centro[0]) * 100
+		var centro_y_cm: int = int(centro[1]) * 100
+		var radio_cm: int = int(cluster.get("radio_m", 0)) * 100
+		var cantidad_nodos: int = max(1, int(cluster.get("nodos", 1)))
+		for _n in range(cantidad_nodos):
+			var desplazamiento: Vector2i = _punto_en_circulo(rng_mapa, radio_cm)
+			var id_nodo: int = nodos.crear(int(info["codigo"]), int(info["cantidad"]))
+			_posicion_nodo[id_nodo] = Vector2i(centro_x_cm + desplazamiento.x, centro_y_cm + desplazamiento.y)
+
+## Un punto entero a radio_cm o menos del origen, por rechazo (sin sqrt
+## ni flotantes): se sortea dentro del cuadrado que circunscribe el
+## circulo y se descarta si cae fuera. Si radio_cm es 0, todos los nodos
+## del cluster caen en el mismo punto.
+func _punto_en_circulo(rng: RngXorshift64, radio_cm: int) -> Vector2i:
+	if radio_cm <= 0:
+		return Vector2i.ZERO
+	for _intento in range(20):
+		var x: int = rng.next_range(radio_cm * 2 + 1) - radio_cm
+		var y: int = rng.next_range(radio_cm * 2 + 1) - radio_cm
+		if x * x + y * y <= radio_cm * radio_cm:
+			return Vector2i(x, y)
+	return Vector2i.ZERO
 
 ## Poblacion ocupada por las unidades vivas del jugador (campo "poblacion"
 ## de game/data/unidades_mvp.json). Los edificios no ocupan poblacion.

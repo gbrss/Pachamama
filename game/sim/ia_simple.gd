@@ -56,8 +56,13 @@ func decidir(gestor: GestorPartida) -> Array:
 	var pos_centro: Vector2i = Vector2i(gestor.entidades.x[i_centro], gestor.entidades.y[i_centro])
 
 	var aldeanos_libres: Array = _unidades_libres(gestor, CODIGO_ALDEANO)
-	_recolectar(gestor, comandos, aldeanos_libres)
+	# Construccion primero: si recolectar fuera antes, con nodos de sobra
+	# (docs/DECISIONES.md D43) todo aldeano libre encuentra nodo y nunca
+	# queda ninguno para construir. _construir() saca como mucho un
+	# aldeano por tick (docs/BACKLOG_MVP.md, tarea 20: "con un aldeano
+	# libre a la vez"); el resto sigue libre para recolectar.
 	_construir(gestor, comandos, aldeanos_libres, pos_centro)
+	_recolectar(gestor, comandos, aldeanos_libres)
 	_ofrendar(gestor, comandos, aldeanos_libres)
 	_entrenar(gestor, comandos, id_centro)
 	_avanzar_edad(gestor, comandos)
@@ -179,6 +184,8 @@ func _ordenar_construccion(comandos: Array, aldeanos_libres: Array, tipo_edifici
 func _ofrendar(gestor: GestorPartida, comandos: Array, aldeanos_libres: Array) -> void:
 	if _contar_propio(gestor, CODIGO_ALDEANO) < OBJETIVO_ALDEANOS:
 		return
+	if not _listo_para_ofrendar(gestor):
+		return
 	var id_huaca: int = _buscar_propio(gestor, CODIGO_HUACA)
 	if id_huaca == -1 or not gestor.entidades.construccion_terminada(gestor.entidades.indice_de(id_huaca)):
 		return
@@ -202,6 +209,19 @@ func _entrenar(gestor: GestorPartida, comandos: Array, id_centro: int) -> void:
 	if id_cuartel == -1 or not gestor.entidades.construccion_terminada(gestor.entidades.indice_de(id_cuartel)):
 		return
 	_agregar(comandos, {"type": Comandos.TRAIN, "building": id_cuartel, "unit": CODIGO_LANCERO})
+
+## Mientras todavia no llega a la Edad Clasica, prioriza ahorrar la
+## comida del avance (docs/DECISIONES.md D40/D43: ofrendar sin limite la
+## gastaba para siempre y la IA nunca juntaba los 400). Una vez en Edad
+## Clasica, o mientras esta ahorrado lo suficiente, ofrendar no compite
+## por nada mas y puede seguir.
+func _listo_para_ofrendar(gestor: GestorPartida) -> bool:
+	if gestor.jugadores.edad[jugador] == Jugadores.EDAD_CLASICA:
+		return true
+	var datos_avance: Dictionary = gestor.datos_economia.get("avance_edad_clasica", {})
+	if datos_avance.is_empty():
+		return true
+	return gestor.jugadores.saldo(jugador, Jugadores.COMIDA) >= int(datos_avance["costo"]["comida"]) * 1000
 
 ## Investiga la Edad Clasica una sola vez que hay Huaca propia terminada y
 ## alcanza la comida (GestorPartida ignora el comando si ya hay un avance
