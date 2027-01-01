@@ -45,20 +45,22 @@ func _initialize() -> void:
 		ids_lanceros.append(gestor.crear_unidad(CODIGO_LANCERO, 0, 15600 + i * 50, 15700))
 
 	var jugador_local: int = 0 if es_host else 1
-	var coordinador := CoordinadorLockstep.new(gestor, 2, jugador_local)
+	var transporte := TransporteEnetLocal.new()
 
-	var error: Error = coordinador.iniciar_host(puerto) if es_host else coordinador.iniciar_cliente(ip, puerto)
+	var error: Error = transporte.iniciar_host(puerto, 2) if es_host else transporte.iniciar_cliente(ip, puerto)
 	if error != OK:
 		push_error("No se pudo iniciar la red (error %d)" % error)
 		_escribir_resultado(ruta_salida, -1, -1, 0)
 		quit(1)
 		return
 
-	if not coordinador.esperar_conexion(LIMITE_CONEXION_MS):
+	if not transporte.esperar_conexion(LIMITE_CONEXION_MS):
 		push_error("No se pudo conectar a tiempo")
 		_escribir_resultado(ruta_salida, -1, -1, 0)
 		quit(1)
 		return
+
+	var coordinador := CoordinadorLockstep.new(gestor, 2, jugador_local, transporte)
 
 	# Jugador 0 (host) ataca una sola vez al Centro rival en el tick 1;
 	# jugador 1 (cliente) es el "rival quieto" de la tarea 17, aqui en red.
