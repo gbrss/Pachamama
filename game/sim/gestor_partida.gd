@@ -1,23 +1,40 @@
-## Orquestador de una partida completa (tarea 17 del M2, primer paso:
-## docs/ARQUITECTURA.md "Orden fijo de sistemas por tick"). Conecta los
-## comandos del jugador con las entidades y llama a los sistemas de
-## simulacion en el orden canonico. Sin nodos de Godot, sin Time, sin
-## float: la interfaz solo lo construye, le manda comandos y lee su estado.
+## Orquestador de una partida completa (tarea 17 del M2, primer paso;
+## economia conectada despues a pedido del usuario: docs/ARQUITECTURA.md
+## "Orden fijo de sistemas por tick"). Conecta los comandos del jugador con
+## las entidades y llama a los sistemas de simulacion en el orden canonico.
+## Sin nodos de Godot, sin Time, sin float: la interfaz solo lo construye,
+## le manda comandos y lee su estado.
 ##
-## Alcance deliberado de este primer paso (ver resumen de la sesion que lo
-## crea): solo MOVE, ATTACK_MOVE, ATTACK_TARGET, STOP y SURRENDER estan
-## conectados. GATHER, BUILD, TRAIN, RESEARCH_AGE, CAST_POWER, SET_RALLY,
-## CANCEL_QUEUE, CANCEL_AGE, REPAIR y OFFER se validan pero no hacen nada
-## todavia: cada uno se conecta en su propio commit futuro, junto con el
-## sistema que ya existe para el (produccion, economia, poderes...).
-## El movimiento tampoco usa flow field todavia: cada unidad va en linea
-## recta a su destino (SistemaMovimiento con campo de flujo real queda
-## pendiente para cuando la interfaz pueda agrupar ordenes por destino).
+## Alcance deliberado: MOVE, ATTACK_MOVE, ATTACK_TARGET, STOP, SURRENDER,
+## GATHER, BUILD, TRAIN, RESEARCH_AGE y OFFER estan conectados. SET_RALLY,
+## CANCEL_QUEUE, CANCEL_AGE, REPAIR y CAST_POWER se validan pero todavia no
+## hacen nada: cada uno se conecta en su propio commit futuro. El
+## movimiento tampoco usa flow field todavia: cada unidad va en linea recta
+## a su destino. El hash de estado cubre entidades, jugadores y nodos de
+## recursos; las colas de produccion, el proceso de avance de edad, el
+## contador de ofrenda y el modo de cada unidad todavia no entran al hash
+## (conocido, pendiente de un commit de replay dedicado).
 class_name GestorPartida
 extends RefCounted
 
 const VERSION_SIM: int = 1
 const TICKS_POR_HASH: int = 15
+
+## "Modo" economico de una unidad: de donde sale el codigo la interpreta,
+## no Entidades (que es compartida por todos los sistemas del M1 y no
+## necesita saber de colas ni ofrendas). objetivo_id guarda, segun el
+## modo, un id de nodo de recursos (RECOLECTANDO) o un id de entidad
+## (ATACANDO, CONSTRUYENDO, OFRENDANDO).
+const MODO_NINGUNO: int = 0
+const MODO_ATACANDO: int = 1
+const MODO_RECOLECTANDO: int = 2
+const MODO_CONSTRUYENDO: int = 3
+const MODO_OFRENDANDO: int = 4
+
+const RADIO_LLEGADA_ECONOMIA_CM: int = 200
+
+const CODIGO_ALDEANO: int = 1
+const CODIGO_HUACA: int = 106
 
 var tick: int = 0
 var rng: RngXorshift64
@@ -25,16 +42,26 @@ var entidades: Entidades
 var mapa: Mapa
 var proyectiles: Proyectiles
 var jugadores: Jugadores
+var nodos: NodosRecursos
 var datos_unidades_por_codigo: Dictionary = {}
 var datos_edificios_por_codigo: Dictionary = {}
+var datos_economia: Dictionary = {}
 var ganador: int = SistemaVictoria.SIGUE
 
-func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, lista_datos_edificios: Array) -> void:
+var colas_produccion: Dictionary = {} # id_edificio:int -> Array de items de SistemaProduccion
+var _procesos_avance_edad: Dictionary = {} # jugador:int -> Dictionary (ausente si no hay uno en curso)
+var _contador_ofrenda_ticks: Dictionary = {0: 0, 1: 0}
+var _modo_unidad: Dictionary = {} # id_unidad:int -> MODO_*
+var _posicion_nodo: Dictionary = {} # id_nodo:int -> Vector2i en cm
+
+func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, lista_datos_edificios: Array, datos_economia_: Dictionary = {}) -> void:
 	rng = RngXorshift64.new(semilla)
 	entidades = Entidades.new()
 	mapa = Mapa.new(datos_mapa)
 	proyectiles = Proyectiles.new()
 	jugadores = Jugadores.new(2)
+	nodos = NodosRecursos.new()
+	datos_economia = datos_economia_
 	for datos_unidad in lista_datos_unidades:
 		datos_unidades_por_codigo[int(datos_unidad["codigo"])] = datos_unidad
 	for datos_edificio in lista_datos_edificios:
@@ -42,13 +69,28 @@ func _init(semilla: int, datos_mapa: Dictionary, lista_datos_unidades: Array, li
 
 ## Recursos y poblacion iniciales de un jugador (game/data/economia_mvp.json
 ## "inicio"), para que la interfaz tenga algo real que mostrar en el HUD
-## (tarea 18 del M2) desde el primer tick. La economia en si (recolectar,
-## gastar) sigue pendiente: ver el docstring de arriba.
+## desde el primer tick.
 func fijar_recursos_iniciales(jugador: int, comida_milli: int, madera_milli: int, oro_milli: int, poblacion_maxima: int) -> void:
 	jugadores.comida_milli[jugador] = comida_milli
 	jugadores.madera_milli[jugador] = madera_milli
 	jugadores.oro_milli[jugador] = oro_milli
 	jugadores.poblacion_maxima[jugador] = poblacion_maxima
+
+## Crea un nodo de recursos por cada cluster de game/data/
+## mapa_valle_andino.json ("clusters_recursos"), con la cantidad de
+## game/data/economia_mvp.json ("nodos"). Una sola entidad NodosRecursos
+## por cluster, no un nodo por arbol/roca individual: simplificacion
+## deliberada de este primer cableado de la economia.
+func poblar_recursos_del_mapa(datos_mapa: Dictionary) -> void:
+	var datos_nodos: Dictionary = datos_economia.get("nodos", {})
+	for cluster in datos_mapa.get("clusters_recursos", []):
+		var tipo_str: String = str(cluster.get("tipo", ""))
+		if not datos_nodos.has(tipo_str):
+			continue
+		var info: Dictionary = datos_nodos[tipo_str]
+		var centro: Array = cluster["centro_m"]
+		var id_nodo: int = nodos.crear(int(info["codigo"]), int(info["cantidad"]))
+		_posicion_nodo[id_nodo] = Vector2i(int(centro[0]) * 100, int(centro[1]) * 100)
 
 ## Poblacion ocupada por las unidades vivas del jugador (campo "poblacion"
 ## de game/data/unidades_mvp.json). Los edificios no ocupan poblacion.
@@ -98,14 +140,18 @@ func avanzar_tick(comandos: Array) -> Variant:
 	for comando in ordenados:
 		_aplicar_comando(comando)
 
-	# 2. Produccion y avance de edad: pendiente (ver docstring de arriba).
-	# 3. Economia: pendiente.
+	# 2. Produccion y avance de edad.
+	_avanzar_produccion_y_edad()
+
+	# 3. Economia: recoleccion, construccion y ofrenda.
+	_avanzar_economia()
 
 	# 4. Movimiento (linea recta, sin flow field todavia: ver docstring).
 	entidades.mover_todas()
 	SistemaSeparacion.separar_todas(entidades, mapa)
 
-	# 5. Adquisicion de objetivos: perseguir al objetivo vivo asignado.
+	# 5. Adquisicion de objetivos: perseguir al objetivo vivo asignado,
+	# sea de ataque, de recoleccion, de construccion o de ofrenda.
 	_perseguir_objetivos()
 
 	# 6. Combate y proyectiles.
@@ -137,6 +183,7 @@ func _aplicar_comando(comando: Dictionary) -> void:
 				var i: int = entidades.indice_de(id_unidad)
 				if i == -1 or entidades.dueño[i] != jugador:
 					continue
+				_modo_unidad.erase(id_unidad)
 				entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
 				entidades.fijar_destino(id_unidad, int(comando["x"]), int(comando["y"]))
 		Comandos.ATTACK_TARGET:
@@ -147,42 +194,293 @@ func _aplicar_comando(comando: Dictionary) -> void:
 				var i: int = entidades.indice_de(id_unidad)
 				if i == -1 or entidades.dueño[i] != jugador or id_unidad == id_objetivo:
 					continue
+				_modo_unidad[id_unidad] = MODO_ATACANDO
 				entidades.objetivo_id[i] = id_objetivo
 		Comandos.STOP:
 			for id_unidad in comando.get("units", []):
 				var i: int = entidades.indice_de(id_unidad)
 				if i == -1 or entidades.dueño[i] != jugador:
 					continue
+				_modo_unidad.erase(id_unidad)
 				entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
 				entidades.fijar_destino(id_unidad, entidades.x[i], entidades.y[i])
 		Comandos.SURRENDER:
 			if ganador == SistemaVictoria.SIGUE:
 				ganador = SistemaVictoria.procesar_rendicion(jugador)
-		Comandos.GATHER, Comandos.BUILD, Comandos.TRAIN, Comandos.RESEARCH_AGE, \
+		Comandos.GATHER:
+			_aplicar_gather(jugador, comando)
+		Comandos.BUILD:
+			_aplicar_build(jugador, comando)
+		Comandos.TRAIN:
+			_aplicar_train(jugador, comando)
+		Comandos.RESEARCH_AGE:
+			_aplicar_research_age(jugador, comando)
+		Comandos.OFFER:
+			_aplicar_offer(jugador, comando)
 		Comandos.CAST_POWER, Comandos.SET_RALLY, Comandos.CANCEL_QUEUE, \
-		Comandos.CANCEL_AGE, Comandos.REPAIR, Comandos.OFFER:
+		Comandos.CANCEL_AGE, Comandos.REPAIR:
 			pass # Pendiente: ver docstring de arriba.
+
+func _aplicar_gather(jugador: int, comando: Dictionary) -> void:
+	var id_nodo: int = int(comando.get("target", -1))
+	if not _posicion_nodo.has(id_nodo) or nodos.agotado(id_nodo):
+		return
+	var pos: Vector2i = _posicion_nodo[id_nodo]
+	var codigo_recurso: int = nodos.tipo[nodos.indice_de(id_nodo)]
+	for id_unidad in comando.get("units", []):
+		var i: int = entidades.indice_de(id_unidad)
+		if i == -1 or entidades.dueño[i] != jugador or entidades.tipo[i] != CODIGO_ALDEANO:
+			continue
+		_modo_unidad[id_unidad] = MODO_RECOLECTANDO
+		entidades.objetivo_id[i] = id_nodo
+		entidades.tipo_carga[i] = codigo_recurso
+		entidades.estado[i] = Entidades.ESTADO_INACTIVA
+		entidades.fijar_destino(id_unidad, pos.x, pos.y)
+
+func _aplicar_build(jugador: int, comando: Dictionary) -> void:
+	var tipo_edificio: int = int(comando.get("tipo_edificio", -1))
+	var datos_edificio: Dictionary = datos_edificios_por_codigo.get(tipo_edificio, {})
+	if datos_edificio.is_empty() or not datos_edificio.get("construible", true):
+		return
+	if not SistemaConstruccion.puede_iniciar(int(datos_edificio["edad"]), jugadores.edad[jugador]):
+		return
+	if not _cobrar_costo(jugador, datos_edificio.get("costo", {})):
+		return
+
+	var x: int = int(comando["x"])
+	var y: int = int(comando["y"])
+	var id_edificio: int = entidades.crear_edificio(tipo_edificio, jugador, x, y, int(datos_edificio["vida"]), int(datos_edificio.get("tiempo_construccion_ticks", 0)))
+	entidades.radio_cm[entidades.indice_de(id_edificio)] = int(datos_edificio.get("radio_cm", 0))
+
+	for id_unidad in comando.get("units", []):
+		var i: int = entidades.indice_de(id_unidad)
+		if i == -1 or entidades.dueño[i] != jugador or entidades.tipo[i] != CODIGO_ALDEANO:
+			continue
+		_modo_unidad[id_unidad] = MODO_CONSTRUYENDO
+		entidades.objetivo_id[i] = id_edificio
+
+func _aplicar_train(jugador: int, comando: Dictionary) -> void:
+	var id_edificio: int = int(comando.get("building", -1))
+	var i_edificio: int = entidades.indice_de(id_edificio)
+	if i_edificio == -1 or entidades.dueño[i_edificio] != jugador or not entidades.construccion_terminada(i_edificio):
+		return
+	var datos_edificio: Dictionary = datos_de_tipo(entidades.tipo[i_edificio])
+	var codigo_unidad: int = int(comando.get("unidad_codigo", -1))
+	var datos_unidad: Dictionary = datos_unidades_por_codigo.get(codigo_unidad, {})
+	if datos_unidad.is_empty():
+		return
+	if not datos_edificio.get("entrena", []).has(datos_unidad.get("id", "")):
+		return
+	SistemaProduccion.encolar(colas_produccion, id_edificio, jugadores, jugador, datos_unidad, entidades.contar_tipo(jugador, codigo_unidad))
+
+func _aplicar_research_age(jugador: int, comando: Dictionary) -> void:
+	if _procesos_avance_edad.has(jugador):
+		return
+	var tiene_huaca: bool = false
+	for i in range(entidades.cantidad()):
+		if entidades.dueño[i] == jugador and entidades.tipo[i] == CODIGO_HUACA and entidades.construccion_terminada(i):
+			tiene_huaca = true
+			break
+	var datos_avance: Dictionary = datos_economia.get("avance_edad_clasica", {})
+	if datos_avance.is_empty():
+		return
+	var dios_elegido: String = str(comando.get("dios_elegido", ""))
+	var proceso: Dictionary = SistemaAvanceEdad.iniciar(jugadores, jugador, int(datos_avance["costo"]["comida"]) * 1000, int(datos_avance["tiempo_ticks"]), tiene_huaca, dios_elegido)
+	if proceso.get("ok", false):
+		_procesos_avance_edad[jugador] = proceso
+
+func _aplicar_offer(jugador: int, comando: Dictionary) -> void:
+	var id_huaca: int = int(comando.get("target", -1))
+	var i_huaca: int = entidades.indice_de(id_huaca)
+	if i_huaca == -1 or entidades.dueño[i_huaca] != jugador or entidades.tipo[i_huaca] != CODIGO_HUACA:
+		return
+	for id_unidad in comando.get("units", []):
+		var i: int = entidades.indice_de(id_unidad)
+		if i == -1 or entidades.dueño[i] != jugador or entidades.tipo[i] != CODIGO_ALDEANO:
+			continue
+		_modo_unidad[id_unidad] = MODO_OFRENDANDO
+		entidades.objetivo_id[i] = id_huaca
+
+## Descuenta un costo {"comida":int, "madera":int, "oro":int} (unidades
+## enteras, como en los JSON de datos) solo si el jugador puede pagarlo
+## entero: nunca cobra una parte y deja la otra sin cobrar.
+func _cobrar_costo(jugador: int, costo: Dictionary) -> bool:
+	var montos: Dictionary = {}
+	for nombre in costo.keys():
+		var tipo_recurso: int = _tipo_jugador_de_nombre(nombre)
+		if tipo_recurso == -1:
+			continue
+		var monto: int = int(costo[nombre]) * 1000
+		if jugadores.saldo(jugador, tipo_recurso) < monto:
+			return false
+		montos[tipo_recurso] = monto
+	for tipo_recurso in montos.keys():
+		jugadores.gastar(jugador, tipo_recurso, montos[tipo_recurso])
+	return true
+
+func _tipo_jugador_de_nombre(nombre: String) -> int:
+	match nombre:
+		"comida":
+			return Jugadores.COMIDA
+		"madera":
+			return Jugadores.MADERA
+		"oro":
+			return Jugadores.ORO
+	return -1
+
+func _avanzar_produccion_y_edad() -> void:
+	for jugador in range(2):
+		if not _procesos_avance_edad.has(jugador):
+			continue
+		var proceso: Dictionary = SistemaAvanceEdad.avanzar(_procesos_avance_edad[jugador], jugadores, jugador)
+		if proceso.get("terminado", false):
+			_procesos_avance_edad.erase(jugador)
+		else:
+			_procesos_avance_edad[jugador] = proceso
+
+	for id_edificio in colas_produccion.keys():
+		var i_edificio: int = entidades.indice_de(id_edificio)
+		if i_edificio == -1:
+			continue
+		SistemaProduccion.avanzar(colas_produccion, id_edificio, entidades, entidades.dueño[i_edificio], entidades.x[i_edificio], entidades.y[i_edificio])
+
+func _avanzar_economia() -> void:
+	var tasas: Dictionary = datos_economia.get("recoleccion", {}).get("tasas_milli_s", {})
+	var capacidad: int = int(datos_economia.get("recoleccion", {}).get("capacidad_carga_milli", 0))
+	var datos_ofrenda: Dictionary = datos_economia.get("ofrenda", {})
+	var datos_ayni: Dictionary = datos_economia.get("ayni", {})
+	var favor_maximo: int = int(datos_economia.get("favor_maximo", 100))
+	var ayni_maximo: int = int(datos_ayni.get("maximo", 100))
+
+	var constructores_por_edificio: Dictionary = {}
+	var ofrendantes_por_jugador: Dictionary = {0: 0, 1: 0}
+
+	for i in range(entidades.cantidad()):
+		var id_unidad: int = entidades.id[i]
+		var modo: int = _modo_unidad.get(id_unidad, MODO_NINGUNO)
+		if modo != MODO_RECOLECTANDO and modo != MODO_CONSTRUYENDO and modo != MODO_OFRENDANDO:
+			continue
+		var id_objetivo: int = entidades.objetivo_id[i]
+		if id_objetivo == Entidades.SIN_OBJETIVO:
+			_modo_unidad.erase(id_unidad)
+			continue
+
+		if modo == MODO_RECOLECTANDO:
+			if not _posicion_nodo.has(id_objetivo) or nodos.agotado(id_objetivo):
+				_modo_unidad.erase(id_unidad)
+				entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
+				continue
+			var pos: Vector2i = _posicion_nodo[id_objetivo]
+			if not _llego(i, pos.x, pos.y) and entidades.estado[i] != SistemaRecoleccion.VOLVIENDO_A_DEPOSITAR:
+				continue
+			var tasa: int = int(tasas.get(_nombre_de_codigo_recurso(entidades.tipo_carga[i]), 0))
+			var ticks_viaje: int = _ticks_viaje_a_deposito(entidades.dueño[i], pos.x, pos.y, entidades.velocidad_cm_s[i])
+			SistemaRecoleccion.avanzar_nodo(entidades, i, nodos, jugadores, tasa, capacidad, ticks_viaje)
+		elif modo == MODO_CONSTRUYENDO:
+			var j: int = entidades.indice_de(id_objetivo)
+			if j == -1 or entidades.construccion_terminada(j):
+				_modo_unidad.erase(id_unidad)
+				entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
+				continue
+			if _llego(i, entidades.x[j], entidades.y[j]):
+				constructores_por_edificio[id_objetivo] = constructores_por_edificio.get(id_objetivo, 0) + 1
+		elif modo == MODO_OFRENDANDO:
+			var j2: int = entidades.indice_de(id_objetivo)
+			if j2 == -1:
+				_modo_unidad.erase(id_unidad)
+				entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
+				continue
+			if _llego(i, entidades.x[j2], entidades.y[j2]):
+				ofrendantes_por_jugador[entidades.dueño[i]] += 1
+
+	if not constructores_por_edificio.is_empty():
+		var velocidad_pct_por_aldeano: Array = datos_economia.get("construccion", {}).get("velocidad_pct_por_aldeano", [100])
+		for id_edificio in constructores_por_edificio.keys():
+			var j: int = entidades.indice_de(id_edificio)
+			if j != -1:
+				SistemaConstruccion.avanzar(entidades, j, constructores_por_edificio[id_edificio], velocidad_pct_por_aldeano)
+
+	if not datos_ofrenda.is_empty():
+		var ofrendantes_max: int = int(datos_ofrenda.get("ofrendantes_max_por_huaca", 0))
+		for jugador in range(2):
+			var cantidad: int = min(ofrendantes_por_jugador[jugador], ofrendantes_max)
+			var resultado: Dictionary = SistemaOfrenda.avanzar_ciclo(
+				_contador_ofrenda_ticks.get(jugador, 0), cantidad, jugadores, jugador,
+				int(datos_ofrenda["ciclo_ticks"]), int(datos_ofrenda["costo_comida_por_aldeano"]),
+				datos_ofrenda["favor_por_aldeano"], int(datos_ofrenda["ayni_por_ciclo"]),
+				favor_maximo, ayni_maximo)
+			_contador_ofrenda_ticks[jugador] = resultado["contador_ticks"]
+
+func _llego(i: int, objetivo_x: int, objetivo_y: int) -> bool:
+	var dx: int = entidades.x[i] - objetivo_x
+	var dy: int = entidades.y[i] - objetivo_y
+	return dx * dx + dy * dy <= RADIO_LLEGADA_ECONOMIA_CM * RADIO_LLEGADA_ECONOMIA_CM
+
+func _nombre_de_codigo_recurso(codigo: int) -> String:
+	match codigo:
+		301:
+			return "comida"
+		302:
+			return "madera"
+		303:
+			return "oro"
+	return "comida"
+
+## Ticks de viaje (ida y vuelta) al deposito propio mas cercano (edificio
+## con "deposito": true en game/data/edificios_mvp.json) ya terminado, para
+## pasarselos a SistemaRecoleccion.avanzar_nodo. Calcular el camino real es
+## tarea de flow field (pendiente, ver docstring de arriba); esto alcanza
+## para que la recoleccion funcione de verdad sin esa pieza.
+func _ticks_viaje_a_deposito(jugador: int, origen_x: int, origen_y: int, velocidad_cm_s: int) -> int:
+	var mejor_distancia2: int = -1
+	for i in range(entidades.cantidad()):
+		if entidades.dueño[i] != jugador or not entidades.construccion_terminada(i):
+			continue
+		if not datos_de_tipo(entidades.tipo[i]).get("deposito", false):
+			continue
+		var dx: int = entidades.x[i] - origen_x
+		var dy: int = entidades.y[i] - origen_y
+		var distancia2: int = dx * dx + dy * dy
+		if mejor_distancia2 == -1 or distancia2 < mejor_distancia2:
+			mejor_distancia2 = distancia2
+	if mejor_distancia2 == -1:
+		return 999999
+	var distancia_cm: int = MathEntero.sqrt_entera(mejor_distancia2)
+	return maxi((2 * distancia_cm * 15) / maxi(velocidad_cm_s, 1), 1)
 
 func _perseguir_objetivos() -> void:
 	for i in range(entidades.cantidad()):
+		var id_unidad: int = entidades.id[i]
+		var modo: int = _modo_unidad.get(id_unidad, MODO_NINGUNO)
+		if modo == MODO_NINGUNO:
+			continue
 		var id_objetivo: int = entidades.objetivo_id[i]
 		if id_objetivo == Entidades.SIN_OBJETIVO:
 			continue
-		var j: int = entidades.indice_de(id_objetivo)
-		if j == -1:
-			entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
-			continue
-		entidades.destino_x[i] = entidades.x[j]
-		entidades.destino_y[i] = entidades.y[j]
+		if modo == MODO_RECOLECTANDO:
+			if not _posicion_nodo.has(id_objetivo):
+				continue
+			var pos: Vector2i = _posicion_nodo[id_objetivo]
+			entidades.destino_x[i] = pos.x
+			entidades.destino_y[i] = pos.y
+		else: # ATACANDO, CONSTRUYENDO, OFRENDANDO: el objetivo es una entidad.
+			var j: int = entidades.indice_de(id_objetivo)
+			if j == -1:
+				continue
+			entidades.destino_x[i] = entidades.x[j]
+			entidades.destino_y[i] = entidades.y[j]
 
 func _atacar_objetivos_en_rango() -> void:
 	for i in range(entidades.cantidad()):
+		if _modo_unidad.get(entidades.id[i], MODO_NINGUNO) != MODO_ATACANDO:
+			continue
 		var id_objetivo: int = entidades.objetivo_id[i]
 		if id_objetivo == Entidades.SIN_OBJETIVO:
 			continue
 		var j: int = entidades.indice_de(id_objetivo)
 		if j == -1:
 			entidades.objetivo_id[i] = Entidades.SIN_OBJETIVO
+			_modo_unidad.erase(entidades.id[i])
 			continue
 		var datos_atacante: Dictionary = datos_de_tipo(entidades.tipo[i])
 		var datos_objetivo: Dictionary = datos_de_tipo(entidades.tipo[j])
@@ -195,6 +493,8 @@ func _limpiar_muertas() -> void:
 			ids_muertos.append(entidades.id[i])
 	for id_muerto in ids_muertos:
 		entidades.matar(id_muerto)
+		_modo_unidad.erase(id_muerto)
+		colas_produccion.erase(id_muerto)
 
 func _hash_estado() -> int:
 	var h: int = HashFnv1a.inicio()
@@ -208,4 +508,15 @@ func _hash_estado() -> int:
 		h = HashFnv1a.con_entero(h, entidades.x[i])
 		h = HashFnv1a.con_entero(h, entidades.y[i])
 		h = HashFnv1a.con_entero(h, entidades.vida[i])
+	for jugador in range(2):
+		h = HashFnv1a.con_entero(h, jugadores.comida_milli[jugador])
+		h = HashFnv1a.con_entero(h, jugadores.madera_milli[jugador])
+		h = HashFnv1a.con_entero(h, jugadores.oro_milli[jugador])
+		h = HashFnv1a.con_entero(h, jugadores.edad[jugador])
+		h = HashFnv1a.con_entero(h, jugadores.poblacion_usada[jugador])
+		h = HashFnv1a.con_entero(h, jugadores.favor[jugador])
+		h = HashFnv1a.con_entero(h, jugadores.ayni[jugador])
+	for i in range(nodos.cantidad()):
+		h = HashFnv1a.con_entero(h, nodos.id[i])
+		h = HashFnv1a.con_entero(h, nodos.cantidad_restante_milli[i])
 	return h
