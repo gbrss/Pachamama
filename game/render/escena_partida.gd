@@ -50,6 +50,9 @@ var _lote_unidades: LoteUnidades
 var _tipo_id_por_codigo_unidad: Dictionary = {} # codigo:int -> id de texto, solo unidades
 var _colores_por_jugador: Dictionary = {}
 
+## --- Audio (tarea 28 del M4): ver game/render/gestor_audio.gd.
+var _gestor_audio: GestorAudio
+
 var _arrastrando: bool = false
 var _inicio_arrastre_px: Vector2 = Vector2.ZERO
 
@@ -79,6 +82,10 @@ func _ready() -> void:
 	_lote_unidades = LoteUnidades.new(self)
 	_crear_hud()
 	_crear_niebla_de_guerra()
+	_gestor_audio = GestorAudio.new()
+	add_child(_gestor_audio)
+	_gestor_audio.iniciar_musica()
+	_gestor_audio.iniciar_ambiente()
 
 func _crear_entorno_base() -> void:
 	var entorno_base := preload("res://render/escena_comparacion.tscn").instantiate()
@@ -490,6 +497,10 @@ func _encolar_comando(jugador: int, comando: Dictionary) -> void:
 	if not _comandos_por_tick_futuro.has(tick_de_ejecucion):
 		_comandos_por_tick_futuro[tick_de_ejecucion] = []
 	_comandos_por_tick_futuro[tick_de_ejecucion].append(comando)
+	# Confirmacion sonora (tarea 28 del M4): solo para las ordenes del
+	# jugador humano, no para el rival quieto (que ademas no emite ordenes).
+	if jugador == 0 and _gestor_audio != null:
+		_gestor_audio.reproducir_confirmacion(comando["type"])
 
 ## --- HUD de PC (tarea 18 del M2, docs/DIRECCION_ARTE.md "PC, a 1920 por
 ## 1080"): barra superior de recursos/poblacion/edad/ayni, minimapa con rio
